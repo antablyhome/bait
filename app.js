@@ -1,8 +1,8 @@
-/* ميزانية البيت — الواجهة (نسخة 2.0)
-   الملف ده بيتحط على GitHub Pages. مافيهوش أي بيانات ولا أسرار.
-   البيانات كلها في الشيت، والسيرفر (Apps Script) هو اللي بيتأكد من الـ PIN.
-   لو غيّرت لينك الـ deployment في يوم، غيّر السطر اللي تحت بس. */
-var APP_URL = 'https://script.google.com/macros/s/AKfycby8MzgISakcr5mzk34YtS02Is2JMEGN6sDlsJe1sxjMd4Dv45xungnmlr5A3xTKSBVh/exec';
+/* ميزانية البيت — الواجهة (نسخة 1.5)
+   الملف ده بيتحط على GitHub Pages. مافيهوش أي بيانات ولا أسرار، ولا حتى لينك السيرفر.
+   لينك السيرفر ("كود البيت") ومفتاح الموبايل بيتحفظوا على الموبايل بس، من لينك الدعوة.
+   السيرفر بيرفض أي طلب من موبايل مش متسجل، وبيتأكد من الـ PIN. */
+var EXEC_RE = /^https:\/\/script\.google\.com\/(a\/macros\/[a-z0-9.-]+|macros)\/s\/[A-Za-z0-9_-]{20,}\/exec$/;
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js', { scope: './' }).catch(function () { }); });
@@ -14,7 +14,7 @@ var LS = {
   set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) { } },
   del: function (k) { try { localStorage.removeItem(k); } catch (e) { } }
 };
-var App = { token: LS.get('hb_token'), st: null, boot: null, view: 'home', month: null, sheet: null, draft: null,
+var App = { token: LS.get('hb_token'), url: LS.get('hb_url'), device: LS.get('hb_dev'), join: null, st: null, boot: null, view: 'home', month: null, sheet: null, draft: null,
   pendingRender: false, loginId: LS.get('hb_last'), selShop: {}, pollT: null, busy: 0, setup: null };
 var MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 var ROLE = { owner: 'المالك', admin: 'أدمن', member: 'عضو' };
@@ -89,10 +89,16 @@ function call(action, data, opts) {
   // text/plain عشان المتصفح مايبعتش طلب "استئذان" (preflight) جوجل مابيردش عليه.
   var ctl = ('AbortController' in window) ? new AbortController() : null;
   var tmr = ctl ? setTimeout(function () { ctl.abort(); }, 60000) : null;
-  return fetch(APP_URL, {
+  var url = opts.url || App.url;
+  if (!url || !EXEC_RE.test(url) || (action !== 'redeemInvite' && !App.device)) {
+    if (!opts.silent) hideBusy();
+    if (action !== 'redeemInvite') setTimeout(function () { forgetDevice(); }, 0);
+    return Promise.reject(new Error('الموبايل ده مش متسجل'));
+  }
+  return fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify({ token: App.token, action: action, data: data }),
+    body: JSON.stringify({ device: action === 'redeemInvite' ? undefined : App.device, token: App.token, action: action, data: data }),
     credentials: 'omit',
     cache: 'no-store',
     redirect: 'follow',
@@ -106,6 +112,10 @@ function call(action, data, opts) {
     if (!opts.silent) hideBusy();
     var r; try { r = JSON.parse(txt); } catch (e) { throw new Error('رد غريب من السيرفر'); }
     if (!r.ok) {
+      if (r.code === 'DEVICE') {
+        if (action === 'redeemInvite') throw new Error('الدعوة دي مش شغالة. ممكن تكون اتستخدمت قبل كده أو عدّت 24 ساعة. اطلب دعوة جديدة');
+        forgetDevice(); throw new Error('الموبايل ده مش متسجل');
+      }
       if (r.code === 'AUTH') { logout(true); }
       throw new Error(r.error);
     }
@@ -133,6 +143,8 @@ function act(action, data, okMsg, label) {
 
 /* ============ التشغيل والتحديث التلقائي ============ */
 function start() {
+  readJoinHash();
+  if (!App.url || !App.device) { render(true); return; }
   if (App.token) {
     call('sync', {}, { silent: true }).then(function (r) { App.st = r.state; render(true); startPoll(); })
       .catch(function () { loadBoot(); });
@@ -140,7 +152,7 @@ function start() {
 }
 function loadBoot() {
   call('boot', {}, { silent: true }).then(function (b) { App.boot = b; App.st = null; render(true); })
-    .catch(function (e) { $('app').innerHTML = '<div class="center"><div class="b">مش قادر أفتح التطبيق</div><div class="muted sm">' + esc(e.message) + '</div><button class="btn" data-a="reload">جرّب تاني</button></div>'; });
+    .catch(function (e) { if (!App.device) return render(true); $('app').innerHTML = '<div class="center"><div class="b">مش قادر أفتح التطبيق</div><div class="muted sm">' + esc(e.message) + '</div><button class="btn" data-a="reload">جرّب تاني</button></div>'; });
 }
 function startPoll() {
   clearTimeout(App.pollT);
@@ -159,6 +171,71 @@ document.addEventListener('visibilitychange', function () {
     call('sync', { v: App.st.v }, { silent: true }).then(function (r) { if (r && r.state) { App.st = r.state; render(); } }).catch(function () { });
   }
 });
+/* ---------- تسجيل الموبايل (v1.5) ---------- */
+function b64urlEnc(str) {
+  var bytes = new TextEncoder().encode(str), bin = '';
+  bytes.forEach(function (b) { bin += String.fromCharCode(b); });
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64urlDec(s) {
+  s = String(s || '').replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+  var bin = atob(s), bytes = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+/** بيفك الدعوة: لينك كامل فيه #join=... أو الجزء اللي بعد join= بس */
+function parseInvite(text) {
+  var t = String(text || '').trim(), m = t.match(/[#&?]join=([A-Za-z0-9_-]+)/);
+  var raw = m ? m[1] : (/^[A-Za-z0-9_-]{60,}$/.test(t) ? t : '');
+  if (!raw) return null;
+  try {
+    var dec = b64urlDec(raw), i = dec.lastIndexOf('|');
+    var u = dec.slice(0, i).trim(), c = dec.slice(i + 1).trim().toLowerCase();
+    if (EXEC_RE.test(u) && /^[0-9a-f]{64}$/.test(c)) return { url: u, code: c };
+  } catch (e) { }
+  return null;
+}
+function inviteLink(code) { return location.origin + location.pathname + '#join=' + b64urlEnc(App.url + '|' + code); }
+function readJoinHash() {
+  if (!/join=/.test(location.hash)) return;
+  var inv = parseInvite(location.hash);
+  // نشيل الدعوة من شريط العنوان على طول عشان ما تفضلش في الـ history
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { }
+  App.join = { invite: inv, bad: !inv };
+}
+function forgetDevice() {
+  App.device = null; App.token = null; App.st = null; App.boot = null; App.sheet = null; App.view = 'home';
+  LS.del('hb_dev'); LS.del('hb_token'); clearTimeout(App.pollT);
+  App.join = App.join || {}; App.join.revoked = true;
+  render(true);
+}
+function redeem(url, code) {
+  if (!EXEC_RE.test(url)) return toast('لينك البيت مش مظبوط. لازم يبدأ بـ https://script.google.com/macros/s/ ويخلص بـ /exec', true);
+  if (!/^[0-9a-f]{64}$/.test(code)) return toast('الكود مش مظبوط. لازم يكون 64 حرف ورقم', true);
+  call('redeemInvite', { code: code }, { url: url, label: 'بنسجّل الموبايل...' }).then(function (r) {
+    App.url = url; App.device = r.device; LS.set('hb_url', url); LS.set('hb_dev', r.device);
+    App.join = null; App.token = null; LS.del('hb_token');
+    toast('الموبايل اتسجل ✅');
+    loadBoot();
+  }).catch(fail);
+}
+function viewJoin() {
+  var j = App.join || {};
+  var head = '<div style="text-align:center;display:flex;flex-direction:column;gap:6px;align-items:center"><div class="icon-box" style="width:64px;height:64px;border-radius:20px">' + IC.lock + '</div><h1 style="margin:8px 0 0;font-size:22px">ميزانية البيت</h1></div>';
+  if (j.invite) {
+    return '<main class="nonav" style="padding-top:40px">' + head +
+      '<div class="card" style="text-align:center"><div class="b">جالك دعوة تسجّل الموبايل ده</div><span class="sm muted">الدعوة بتشتغل مرة واحدة بس. بعد كده الموبايل ده هيفتح البرنامج على طول، وهتدخل بالرقم السري بتاعك.</span>' +
+      '<button class="btn full" data-a="joinGo">سجّل الموبايل ده</button></div></main>';
+  }
+  return '<main class="nonav" style="padding-top:40px">' + head +
+    '<div class="card" style="text-align:center"><div class="b">' + (j.revoked ? 'الموبايل ده مابقاش مسموح له' : 'الموبايل ده مش متسجل') + '</div>' +
+    '<span class="sm muted">' + (j.bad ? 'لينك الدعوة ده ناقص أو متغيّر. ' : '') + 'اطلب من صاحب البيت لينك دعوة، وافتحه من الموبايل ده.</span></div>' +
+    '<details class="card"><summary class="sm">معايا الدعوة كتابة</summary><label class="f" style="margin-top:8px">الصق الدعوة هنا<textarea id="joinText" class="inp" rows="3" dir="ltr" autocomplete="off" spellcheck="false"></textarea></label><button class="btn full" data-a="joinPaste">سجّل</button></details>' +
+    '<details class="card"><summary class="sm">أول موبايل (لصاحب البيت بس)</summary><span class="xs muted" style="margin-top:8px">الكود بيطلع من محرر Apps Script لما تشغّل newOwnerDeviceCode.</span>' +
+    '<label class="f">لينك البيت (اللي بيخلص بـ /exec)<input id="joinUrl" class="inp" dir="ltr" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec"></label>' +
+    '<label class="f">الكود<input id="joinCode" class="inp" dir="ltr" autocomplete="off" spellcheck="false"></label><button class="btn full" data-a="joinFirst">سجّل</button></details></main>';
+}
+
 function logout(silent) {
   App.token = null; App.st = null; LS.del('hb_token'); clearTimeout(App.pollT); App.sheet = null; App.view = 'home';
   if (!silent) loadBoot(); else setTimeout(loadBoot, 50);
@@ -174,7 +251,8 @@ function render(force) {
   App.pendingRender = false;
   var y = window.scrollY;
   var html;
-  if (!App.st) {
+  if (!App.url || !App.device) html = viewJoin();
+  else if (!App.st) {
     if (!App.boot) html = '<div class="center"><div class="spin"></div></div>';
     else if (App.boot.setupNeeded) html = viewSetup();
     else html = viewLogin();
@@ -242,7 +320,7 @@ function viewSetup() {
     '<button class="btn soft sm" data-a="setupAdd">+ ضيف فرد</button></div>' +
     '<button class="btn full" data-a="setupSave">يلا نبدأ</button></main>';
 }
-function rndPin() { return String(Math.floor(1000 + Math.random() * 9000)); }
+function rndPin() { var a = new Uint32Array(1); crypto.getRandomValues(a); return String(1000 + a[0] % 9000); }
 
 /* ---------- الرئيسية: العضو ---------- */
 function heroCard() {
@@ -572,10 +650,21 @@ function viewSettings() {
   var backup = '<section class="card"><h2>نسخة احتياطية</h2><span class="xs muted">نزّل ملف وابعته لنفسك على واتساب أو خزّنه على هارد البيت. ودوس "احفظ نسخة جوه الشيت" كل فترة (بيحتفظ بآخر 4 نسخ).</span>' +
     '<div class="grid2"><button class="btn soft sm" data-a="exportXlsx">ملف Excel</button><button class="btn soft sm" data-a="exportJson">ملف استرجاع (JSON)</button></div><button class="btn ghost sm" data-a="backupNow">احفظ نسخة جوه الشيت دلوقتي</button>' +
     (isO ? '<button class="btn danger sm" data-a="restorePick">استرجاع من ملف</button>' : '') + (a.sheetUrl ? '<a class="sm" href="' + esc(a.sheetUrl) + '" target="_blank" rel="noopener">افتح شيت البيانات (على إيميل البيت)</a>' : '') + '</section>';
+  var devs = App.devs;
+  var devices = '<section class="card" style="gap:4px"><div class="row"><h2>الموبايلات المسموح لها</h2><button class="btn soft sm" data-a="inviteSheet">+ دعوة</button></div>' +
+    (!devs ? '<button class="btn ghost sm" data-a="loadDevices">اعرض الموبايلات</button>' :
+      devs.devices.map(function (x) {
+        return '<div class="li"><div class="grow"><span class="sb">' + esc(x.label) + (x.current ? ' <span class="pill g">ده</span>' : '') + '</span><span class="xs muted">' + (x.member ? esc(x.member) + ' · ' : '') + 'اتسجل ' + esc(dateLabel(String(x.createdAt).slice(0, 10))) + (x.lastSeen ? ' · آخر مرة ' + timeAgo(x.lastSeen) : '') + '</span></div>' +
+          '<button class="btn danger sm" data-a="confirm" data-msg="' + esc('تلغي ' + x.label + '؟ مش هيقدر يفتح البرنامج تاني غير بدعوة جديدة.' + (x.current ? ' (ده الموبايل اللي في إيدك)' : '')) + '" data-do="revokeDevice" data-id="' + x.id + '">إلغاء</button></div>';
+      }).join('') +
+      devs.invites.map(function (i) {
+        return '<div class="li"><div class="grow"><span>' + esc(i.label) + ' <span class="pill o">دعوة لسه ما اتستخدمتش</span></span><span class="xs muted">بتنتهي بعد ' + Math.max(1, Math.round((new Date(i.expiresAt).getTime() - Date.now()) / 3600e3)) + ' ساعة' + '</span></div><button class="btn ghost sm" data-a="cancelInvite" data-id="' + i.id + '">الغيها</button></div>';
+      }).join('')) +
+    '<span class="xs muted" style="padding-top:6px">أي موبايل مش في القايمة دي مش هيقدر يفتح البرنامج خالص، حتى لو معاه اللينك.</span></section>';
   var log = '<details class="card"><summary>آخر التعديلات</summary><div class="list">' + a.log.slice(0, 25).map(function (l) { return '<div class="li"><div class="grow"><span class="sm">' + esc(l.who) + ' · ' + esc(ACTION_NAMES[l.action] || l.action) + '</span><span class="xs muted" style="white-space:normal">' + esc(l.detail) + ' · ' + timeAgo(l.at) + '</span></div></div>'; }).join('') + '</div></details>';
-  return subHeader('الإعدادات') + '<main>' + mine + house + members + privacy + cats + backup + log + '<p class="xs muted" style="text-align:center">ميزانية البيت · نسخة 1.0</p></main>' + nav();
+  return subHeader('الإعدادات') + '<main>' + mine + house + members + devices + privacy + cats + backup + log + '<p class="xs muted" style="text-align:center">ميزانية البيت · نسخة 1.5</p></main>' + nav();
 }
-var ACTION_NAMES = { addPurchase: 'سجّل مشتريات', updatePurchase: 'عدّل مشتريات', deletePurchase: 'مسح مشتريات', addContribution: 'سجّل مساهمة', updateContribution: 'عدّل مساهمة', deleteContribution: 'مسح مساهمة', settle: 'سدّد فلوس', addShopping: 'ضاف لقايمة الشراء', updateShopping: 'عدّل كمية في القايمة', toggleShopping: 'علّم في القايمة', deleteShopping: 'شال من القايمة', saveCategory: 'عدّل تصنيف', deleteCategory: 'مسح تصنيف', applyBudgets: 'حدّث الميزانيات', saveFund: 'عدّل تحويشة', deleteFund: 'مسح تحويشة', fundTx: 'حركة تحويش', saveSettings: 'غيّر الإعدادات', saveMember: 'عدّل فرد', changePin: 'غيّر رقمه السري', backupNow: 'نسخة احتياطية', backupToDrive: 'نسخة احتياطية', restore: 'استرجاع نسخة' };
+var ACTION_NAMES = { addPurchase: 'سجّل مشتريات', updatePurchase: 'عدّل مشتريات', deletePurchase: 'مسح مشتريات', addContribution: 'سجّل مساهمة', updateContribution: 'عدّل مساهمة', deleteContribution: 'مسح مساهمة', settle: 'سدّد فلوس', addShopping: 'ضاف لقايمة الشراء', updateShopping: 'عدّل كمية في القايمة', toggleShopping: 'علّم في القايمة', deleteShopping: 'شال من القايمة', saveCategory: 'عدّل تصنيف', deleteCategory: 'مسح تصنيف', applyBudgets: 'حدّث الميزانيات', saveFund: 'عدّل تحويشة', deleteFund: 'مسح تحويشة', fundTx: 'حركة تحويش', saveSettings: 'غيّر الإعدادات', saveMember: 'عدّل فرد', changePin: 'غيّر رقمه السري', backupNow: 'نسخة احتياطية', backupToDrive: 'نسخة احتياطية', restore: 'استرجاع نسخة', createInvite: 'عمل دعوة موبايل', cancelInvite: 'لغى دعوة', revokeDevice: 'لغى موبايل', redeemInvite: 'موبايل جديد اتسجل', pinFail: 'رقم سري غلط' };
 
 /* ============ النوافذ اللي بتطلع من تحت ============ */
 function renderSheet() {
@@ -697,6 +786,19 @@ var SHEETS = {
       '<label class="f">الصق التكست هنا<textarea id="pasteText" class="inp paste-ta" placeholder="كارفور | 2026-11-20 | 236&#10;لبن جهينة | 2 | لتر | 38 | 76 | أكل وشرب&#10;بيض 30 | 1 | كرتونة | 160 | 160 | أكل وشرب">' + esc(s.text || '') + '</textarea></label>' +
       '<button class="btn full" data-a="pasteParse">تحليل</button>';
   },
+  invite: function (s) {
+    if (s.link) {
+      return sheetHead('دعوة ' + s.label) + '<span class="sm">ابعت اللينك ده للشخص ده بس، ويفتحه من موبايله.</span>' +
+        '<textarea id="invLink" class="inp" rows="4" dir="ltr" readonly style="font-size:12px">' + esc(s.link) + '</textarea>' +
+        '<div class="grid2"><button class="btn soft sm" data-a="inviteCopy">نسخ</button>' + (navigator.share ? '<button class="btn soft sm" data-a="inviteShare">ابعت</button>' : '') + '</div>' +
+        '<div class="alert xs">صالحة ' + esc(s.hours) + ' ساعة ولمرة واحدة بس. لو حد تاني استخدمها الأول، هتلاقيه في قايمة الموبايلات وتقدر تلغيه.</div>';
+    }
+    var ms = App.st.members;
+    return sheetHead('دعوة موبايل جديد') +
+      '<label class="f">اسم الموبايل<input id="invLabel" class="inp" placeholder="مثلاً: موبايل أحمد" maxlength="40"></label>' +
+      '<label class="f">بتاع مين؟<select id="invMember" class="inp"><option value="">مش محدد</option>' + ms.map(function (m) { return '<option value="' + m.id + '">' + esc(m.name) + '</option>'; }).join('') + '</select></label>' +
+      '<button class="btn full" data-a="inviteCreate">اعمل الدعوة</button>';
+  },
   confirm: function (s) {
     return sheetHead('متأكد؟') + '<div>' + esc(s.msg) + '</div><div class="grid2"><button class="btn soft" data-a="closeSheet">لأ</button><button class="btn danger" data-a="confirmYes">أيوه</button></div>';
   },
@@ -715,6 +817,36 @@ var A = {
   closeSheet: closeSheet,
   closeSheetBg: function (d, el, e) { if (e.target === el) closeSheet(); },
   logout: function () { logout(); },
+
+  joinGo: function () { var j = App.join && App.join.invite; if (j) redeem(j.url, j.code); },
+  joinPaste: function () {
+    var inv = parseInvite(val('joinText'));
+    if (!inv) return toast('الدعوة دي مش مظبوطة. انسخ اللينك كله زي ما هو', true);
+    redeem(inv.url, inv.code);
+  },
+  joinFirst: function () { redeem(val('joinUrl').trim(), val('joinCode').trim().toLowerCase()); },
+  loadDevices: function () { call('listDevices', {}, { label: 'لحظة...' }).then(function (r) { App.devs = r; render(true); }).catch(fail); },
+  inviteSheet: function () { openSheet({ type: 'invite' }); },
+  inviteCreate: function () {
+    var label = val('invLabel').trim(), memberId = val('invMember');
+    if (!label) return toast('اكتب اسم للموبايل', true);
+    call('createInvite', { label: label, memberId: memberId }, { label: 'بنعمل الدعوة...' }).then(function (r) {
+      App.sheet = { type: 'invite', label: label, link: inviteLink(r.code), hours: r.hours };
+      renderSheet();
+      return call('listDevices', {}, { silent: true }).then(function (x) { App.devs = x; render(); });
+    }).catch(fail);
+  },
+  inviteCopy: function () {
+    var t = App.sheet && App.sheet.link; if (!t) return;
+    var box = $('invLink');
+    var fb = function () { if (box) { box.focus(); box.select(); } var ok = false; try { ok = document.execCommand('copy'); } catch (e) { } toast(ok ? 'اتنسخ' : 'اضغط مطوّل على اللينك واختار نسخ', !ok); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast('اتنسخ'); }, fb); else fb();
+  },
+  inviteShare: function () {
+    var t = App.sheet && App.sheet.link; if (!t || !navigator.share) return;
+    navigator.share({ title: 'ميزانية البيت', text: 'دعوة تسجيل موبايلك في ميزانية البيت (لمرة واحدة):', url: t }).catch(function () { });
+  },
+  cancelInvite: function (d) { call('cancelInvite', { id: d.id }, { label: 'لحظة...' }).then(function () { return call('listDevices', {}, { silent: true }); }).then(function (r) { App.devs = r; render(true); toast('الدعوة اتلغت'); }).catch(fail); },
 
   pickLogin: function (d) { App.loginId = d.id; render(true); setTimeout(function () { var p = $('pin'); if (p) p.focus(); }, 50); },
   login: function () {
@@ -1000,6 +1132,14 @@ var A = {
       deleteCategory: ['deleteCategory', { id: s.id }, 'اتمسح'],
       removeMember: ['saveMember', { id: s.id, active: false }, 'اتشال']
     }[s.act];
+    if (s.act === 'revokeDevice') {
+      renderSheet();
+      return call('revokeDevice', { id: s.id }, { label: 'بنلغي...' }).then(function (r) {
+        if (r && r.self) return forgetDevice();
+        toast('الموبايل اتلغى، ومش هيقدر يفتح البرنامج تاني');
+        return call('listDevices', {}, { silent: true }).then(function (x) { App.devs = x; render(true); });
+      }).catch(fail);
+    }
     if (s.act === 'markShopOnly') { renderSheet(); return A.markSelected(); }
     if (map) act(map[0], map[1], map[2]).catch(function () { });
     else renderSheet();
