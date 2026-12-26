@@ -1,7 +1,7 @@
-/* ميزانية البيت — الواجهة (نسخة 1.5)
+/* ميزانية البيت — الواجهة (نسخة 1.8)
    الملف ده بيتحط على GitHub Pages. مافيهوش أي بيانات ولا أسرار، ولا حتى لينك السيرفر.
-   لينك السيرفر ("كود البيت") ومفتاح الموبايل بيتحفظوا على الموبايل بس، من لينك الدعوة.
-   السيرفر بيرفض أي طلب من موبايل مش متسجل، وبيتأكد من الـ PIN. */
+   البرنامج لشخص واحد بس (صاحب البيت). لينك السيرفر ومفتاح الموبايل بيتحفظوا على موبايله بس وقت التسجيل.
+   الأرقام كلها في Google Sheet على حساب البيت، مش على الموبايل. السيرفر بيرفض أي موبايل مش متسجل، وبيتأكد من الرقم السري. */
 var EXEC_RE = /^https:\/\/script\.google\.com\/(a\/macros\/[a-z0-9.-]+|macros)\/s\/[A-Za-z0-9_-]{20,}\/exec$/;
 
 if ('serviceWorker' in navigator) {
@@ -15,9 +15,8 @@ var LS = {
   del: function (k) { try { localStorage.removeItem(k); } catch (e) { } }
 };
 var App = { token: LS.get('hb_token'), url: LS.get('hb_url'), device: LS.get('hb_dev'), join: null, st: null, boot: null, view: 'home', month: null, sheet: null, draft: null,
-  pendingRender: false, loginId: LS.get('hb_last'), selShop: {}, pollT: null, busy: 0, setup: null };
+  pendingRender: false, loginId: LS.get('hb_last'), selShop: {}, busy: 0, setup: null };
 var MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-var ROLE = { owner: 'المالك', admin: 'أدمن', member: 'عضو' };
 
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function n(v) { var x = Number(v); return isFinite(x) ? x : 0; }
@@ -76,6 +75,7 @@ var IC = {
   lock: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
   piggy: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 9c1 .5 2 1.5 2 3h-2c0 1.5-1 3-2.5 3.7V19h-3v-2h-3v2h-3v-3.2C5.3 14.8 4 13 4 11c0-3.3 3.6-6 8-6 2 0 3.8.5 5.2 1.4L19 5z"/><path d="M15 10h.01"/></svg>',
   trash: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  share: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>',
   edit: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>'
 };
 
@@ -113,7 +113,7 @@ function call(action, data, opts) {
     var r; try { r = JSON.parse(txt); } catch (e) { throw new Error('رد غريب من السيرفر'); }
     if (!r.ok) {
       if (r.code === 'DEVICE') {
-        if (action === 'redeemInvite') throw new Error('الدعوة دي مش شغالة. ممكن تكون اتستخدمت قبل كده أو عدّت 24 ساعة. اطلب دعوة جديدة');
+        if (action === 'redeemInvite') throw new Error('الكود ده مش شغال. ممكن يكون اتستخدم قبل كده أو عدّت ساعة. شغّل newOwnerDeviceCode من المحرر تاني وخد كود جديد');
         forgetDevice(); throw new Error('الموبايل ده مش متسجل');
       }
       if (r.code === 'AUTH') { logout(true); }
@@ -143,10 +143,9 @@ function act(action, data, okMsg, label) {
 
 /* ============ التشغيل والتحديث التلقائي ============ */
 function start() {
-  readJoinHash();
   if (!App.url || !App.device) { render(true); return; }
   if (App.token) {
-    call('sync', {}, { silent: true }).then(function (r) { App.st = r.state; render(true); startPoll(); })
+    call('sync', {}, { silent: true }).then(function (r) { App.st = r.state; render(true); autoBackup(); })
       .catch(function () { loadBoot(); });
   } else loadBoot();
 }
@@ -154,58 +153,28 @@ function loadBoot() {
   call('boot', {}, { silent: true }).then(function (b) { App.boot = b; App.st = null; render(true); })
     .catch(function (e) { if (!App.device) return render(true); $('app').innerHTML = '<div class="center"><div class="b">مش قادر أفتح التطبيق</div><div class="muted sm">' + esc(e.message) + '</div><button class="btn" data-a="reload">جرّب تاني</button></div>'; });
 }
-function startPoll() {
-  clearTimeout(App.pollT);
-  var sec = (App.st && App.st.settings && App.st.settings.pollSeconds) || 6;
-  App.pollT = setTimeout(function () {
-    if (!App.token) return;
-    if (document.visibilityState === 'hidden') { startPoll(); return; }
-    call('sync', { v: App.st ? App.st.v : '' }, { silent: true }).then(function (r) {
-      if (r && r.state) { App.st = r.state; render(); }
-      startPoll();
-    }).catch(function () { startPoll(); });
-  }, sec * 1000);
+/* v1.8: نسخة احتياطية لوحدها مرة في الأسبوع أول ما البرنامج يفتح. بتشتغل في الخلفية ومابتعطلكش. */
+var backingUp = false;
+function autoBackup() {
+  if (backingUp || !App.st || !App.st.admin.backupDue) return;
+  backingUp = true;
+  call('autoBackup', {}, { silent: true }).then(function (r) {
+    backingUp = false;
+    if (App.st) { App.st.admin.backupDue = false; App.st.admin.lastBackup = r.lastBackup; }
+    if (r.done) toast('اتعملت النسخة الاحتياطية بتاعة الأسبوع ✅');
+    render();
+  }).catch(function () { backingUp = false; toast('النسخة الاحتياطية ما اتعملتش، هجرّب تاني لما تفتح البرنامج', true); });
 }
+// موبايل واحد بس، فمفيش داعي نسأل السيرفر كل كام ثانية. بنحدّث لما ترجع للبرنامج (لو يوم جديد بدأ أو عدّلت من جهاز تاني).
 document.addEventListener('visibilitychange', function () {
   if (document.visibilityState === 'visible' && App.token && App.st) {
-    call('sync', { v: App.st.v }, { silent: true }).then(function (r) { if (r && r.state) { App.st = r.state; render(); } }).catch(function () { });
+    call('sync', { v: App.st.v, day: App.st.today }, { silent: true }).then(function (r) { if (r && r.state) { App.st = r.state; render(); } autoBackup(); }).catch(function () { });
   }
 });
 /* ---------- تسجيل الموبايل (v1.5) ---------- */
-function b64urlEnc(str) {
-  var bytes = new TextEncoder().encode(str), bin = '';
-  bytes.forEach(function (b) { bin += String.fromCharCode(b); });
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-function b64urlDec(s) {
-  s = String(s || '').replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
-  var bin = atob(s), bytes = new Uint8Array(bin.length);
-  for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new TextDecoder().decode(bytes);
-}
-/** بيفك الدعوة: لينك كامل فيه #join=... أو الجزء اللي بعد join= بس */
-function parseInvite(text) {
-  var t = String(text || '').trim(), m = t.match(/[#&?]join=([A-Za-z0-9_-]+)/);
-  var raw = m ? m[1] : (/^[A-Za-z0-9_-]{60,}$/.test(t) ? t : '');
-  if (!raw) return null;
-  try {
-    var dec = b64urlDec(raw), i = dec.lastIndexOf('|');
-    var u = dec.slice(0, i).trim(), c = dec.slice(i + 1).trim().toLowerCase();
-    if (EXEC_RE.test(u) && /^[0-9a-f]{64}$/.test(c)) return { url: u, code: c };
-  } catch (e) { }
-  return null;
-}
-function inviteLink(code) { return location.origin + location.pathname + '#join=' + b64urlEnc(App.url + '|' + code); }
-function readJoinHash() {
-  if (!/join=/.test(location.hash)) return;
-  var inv = parseInvite(location.hash);
-  // نشيل الدعوة من شريط العنوان على طول عشان ما تفضلش في الـ history
-  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { }
-  App.join = { invite: inv, bad: !inv };
-}
 function forgetDevice() {
   App.device = null; App.token = null; App.st = null; App.boot = null; App.sheet = null; App.view = 'home';
-  LS.del('hb_dev'); LS.del('hb_token'); clearTimeout(App.pollT);
+  LS.del('hb_dev'); LS.del('hb_token');
   App.join = App.join || {}; App.join.revoked = true;
   render(true);
 }
@@ -222,22 +191,16 @@ function redeem(url, code) {
 function viewJoin() {
   var j = App.join || {};
   var head = '<div style="text-align:center;display:flex;flex-direction:column;gap:6px;align-items:center"><div class="icon-box" style="width:64px;height:64px;border-radius:20px">' + IC.lock + '</div><h1 style="margin:8px 0 0;font-size:22px">ميزانية البيت</h1></div>';
-  if (j.invite) {
-    return '<main class="nonav" style="padding-top:40px">' + head +
-      '<div class="card" style="text-align:center"><div class="b">جالك دعوة تسجّل الموبايل ده</div><span class="sm muted">الدعوة بتشتغل مرة واحدة بس. بعد كده الموبايل ده هيفتح البرنامج على طول، وهتدخل بالرقم السري بتاعك.</span>' +
-      '<button class="btn full" data-a="joinGo">سجّل الموبايل ده</button></div></main>';
-  }
   return '<main class="nonav" style="padding-top:40px">' + head +
     '<div class="card" style="text-align:center"><div class="b">' + (j.revoked ? 'الموبايل ده مابقاش مسموح له' : 'الموبايل ده مش متسجل') + '</div>' +
-    '<span class="sm muted">' + (j.bad ? 'لينك الدعوة ده ناقص أو متغيّر. ' : '') + 'اطلب من صاحب البيت لينك دعوة، وافتحه من الموبايل ده.</span></div>' +
-    '<details class="card"><summary class="sm">معايا الدعوة كتابة</summary><label class="f" style="margin-top:8px">الصق الدعوة هنا<textarea id="joinText" class="inp" rows="3" dir="ltr" autocomplete="off" spellcheck="false"></textarea></label><button class="btn full" data-a="joinPaste">سجّل</button></details>' +
-    '<details class="card"><summary class="sm">أول موبايل (لصاحب البيت بس)</summary><span class="xs muted" style="margin-top:8px">الكود بيطلع من محرر Apps Script لما تشغّل newOwnerDeviceCode.</span>' +
+    '<span class="sm muted">البرنامج ده لصاحب البيت بس. عشان تسجّل الموبايل ده، شغّل newOwnerDeviceCode من محرر Apps Script وخد الكود من الـ Execution log (صالح ساعة ولمرة واحدة).</span></div>' +
+    '<div class="card"><h2>سجّل الموبايل ده</h2>' +
     '<label class="f">لينك البيت (اللي بيخلص بـ /exec)<input id="joinUrl" class="inp" dir="ltr" autocomplete="off" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec"></label>' +
-    '<label class="f">الكود<input id="joinCode" class="inp" dir="ltr" autocomplete="off" spellcheck="false"></label><button class="btn full" data-a="joinFirst">سجّل</button></details></main>';
+    '<label class="f">الكود<input id="joinCode" class="inp" dir="ltr" autocomplete="off" spellcheck="false"></label><button class="btn full" data-a="joinFirst">سجّل</button></div></main>';
 }
 
 function logout(silent) {
-  App.token = null; App.st = null; LS.del('hb_token'); clearTimeout(App.pollT); App.sheet = null; App.view = 'home';
+  App.token = null; App.st = null; LS.del('hb_token'); App.sheet = null; App.view = 'home';
   if (!silent) loadBoot(); else setTimeout(loadBoot, 50);
 }
 
@@ -258,10 +221,8 @@ function render(force) {
     else html = viewLogin();
   } else {
     var v = App.view;
-    var isA = App.st.isAdmin;
-    if ((v === 'insights' && !App.st.canInsights) || ((v === 'phases' || v === 'purchases') && !isA)) v = App.view = 'home';
-    html = ({ home: isA ? viewAdminHome : viewMemberHome, add: viewAdd, list: viewShopping, insights: viewInsights,
-      phases: viewPhases, settings: viewSettings, purchases: viewPurchases }[v] || viewMemberHome)();
+    html = ({ home: viewHome, add: viewAdd, list: viewShopping, insights: viewInsights,
+      phases: viewPhases, settings: viewSettings, purchases: viewPurchases }[v] || viewHome)();
   }
   $('app').innerHTML = html;
   renderSheet();
@@ -280,9 +241,7 @@ function nav() {
   var st = App.st, v = App.view, open = st.shopping.open.length;
   var b = function (id, label, icon) { return '<button class="' + (v === id ? 'on' : '') + '" data-a="go" data-v="' + id + '">' + icon + label + (id === 'list' && open ? '<span class="dot">' + open + '</span>' : '') + '</button>'; };
   var plus = '<button class="plus" data-a="newPurchase" aria-label="إضافة مشتريات">' + IC.plus + '</button>';
-  var items = st.isAdmin
-    ? [b('home', 'الرئيسية', IC.home), b('list', 'القايمة', IC.list), plus, st.canInsights ? b('insights', 'التحليلات', IC.chart) : b('purchases', 'المشتريات', IC.receipt), b('phases', 'المراحل', IC.layers)]
-    : [b('home', 'الرئيسية', IC.home), plus, b('list', 'القايمة', IC.list)];
+  var items = [b('home', 'الرئيسية', IC.home), b('list', 'القايمة', IC.list), plus, b('insights', 'التحليلات', IC.chart), b('phases', 'المراحل', IC.layers)];
   return '<nav class="tabs" aria-label="القايمة الرئيسية"><div class="in">' + items.join('') + '</div></nav>';
 }
 function catBars(byCat, showBudget) {
@@ -299,75 +258,43 @@ function catBars(byCat, showBudget) {
 
 /* ---------- الدخول والتسجيل الأول ---------- */
 function viewLogin() {
-  var b = App.boot;
-  var sel = App.loginId && b.members.some(function (m) { return m.id === App.loginId; }) ? App.loginId : null;
-  return '<main class="nonav" style="padding-top:40px"><div style="text-align:center;display:flex;flex-direction:column;gap:6px;align-items:center"><div class="icon-box" style="width:64px;height:64px;border-radius:20px">' + IC.home + '</div><h1 style="margin:8px 0 0;font-size:24px">' + esc(b.household || 'ميزانية البيت') + '</h1><div class="muted">مين بيدخل؟</div></div>' +
-    '<div class="chips" style="justify-content:center">' + b.members.map(function (m) { return '<button class="chip' + (sel === m.id ? ' on' : '') + '" data-a="pickLogin" data-id="' + m.id + '">' + esc(m.name) + '</button>'; }).join('') + '</div>' +
-    (sel ? '<label class="f">الرقم السري<input id="pin" class="inp pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" placeholder="••••"></label><button class="btn full" data-a="login">دخول</button>' : '') +
-    '<p class="muted sm" style="text-align:center">نسيت الرقم السري؟ اطلب من صاحب الحساب يغيّره من الإعدادات.</p></main>';
+  // v1.6: البرنامج للمالك بس، فالشاشة فيها الرقم السري بتاعه بس.
+  var b = App.boot, o = b.members[0];
+  if (!o) return '<main class="nonav" style="padding-top:40px"><div class="card" style="text-align:center">مفيش مالك متسجل للبيت ده</div></main>';
+  App.loginId = o.id;
+  return '<main class="nonav" style="padding-top:40px"><div style="text-align:center;display:flex;flex-direction:column;gap:6px;align-items:center"><div class="icon-box" style="width:64px;height:64px;border-radius:20px">' + IC.home + '</div><h1 style="margin:8px 0 0;font-size:24px">' + esc(b.household || 'ميزانية البيت') + '</h1><div class="muted">أهلاً يا ' + esc(o.name) + '</div></div>' +
+    '<label class="f">الرقم السري<input id="pin" class="inp pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" placeholder="••••"></label><button class="btn full" data-a="login">دخول</button></main>';
 }
 function viewSetup() {
-  var s = App.setup || (App.setup = { household: 'بيتنا', ownerName: '', pin: '', share: 2000, members: [{ name: '', pin: rndPin() }, { name: '', pin: rndPin() }, { name: '', pin: rndPin() }] });
+  var s = App.setup || (App.setup = { household: 'بيتنا', ownerName: '', pin: '', share: 2000, members: [{ name: '' }, { name: '' }, { name: '' }] });
   return '<main class="nonav" style="padding-top:28px"><div><h1 style="margin:0;font-size:24px">أهلاً بيك 👋</h1><div class="muted">نجهّز البيت مرة واحدة بس.</div></div>' +
     '<div class="card"><label class="f">اسم البيت<input class="inp" data-bind="setup.household" value="' + esc(s.household) + '"></label>' +
-    '<label class="f">اسمك (انت صاحب الحساب)<input class="inp" data-bind="setup.ownerName" value="' + esc(s.ownerName) + '" placeholder="مثلاً: محمد"></label>' +
+    '<label class="f">اسمك (انت المسؤول عن الميزانية)<input class="inp" data-bind="setup.ownerName" value="' + esc(s.ownerName) + '" placeholder="مثلاً: محمد"></label>' +
     '<label class="f">الرقم السري بتاعك (4 أرقام)<input class="inp pin" type="password" inputmode="numeric" maxlength="6" data-bind="setup.pin" value="' + esc(s.pin) + '"></label>' +
     '<label class="f">مساهمة كل فرد في الشهر (ج.م)<input class="inp" type="number" inputmode="numeric" data-bind="setup.share" value="' + esc(s.share) + '"></label></div>' +
-    '<div class="card"><h2>باقي أفراد البيت</h2><span class="muted sm">كل واحد ليه رقم سري يدخل بيه. ادّيلهم الأرقام دي، ويقدروا يغيّروها بعدين.</span>' +
+    '<div class="card"><h2>باقي أفراد البيت</h2><span class="muted sm">أسامي بس عشان المساهمات والتقرير. انت بس اللي هتستخدم البرنامج.</span>' +
     s.members.map(function (m, i) {
-      return '<div style="display:grid;grid-template-columns:1fr 96px 36px;gap:6px;align-items:center"><input class="inp" placeholder="الاسم" data-bind="setup.members.' + i + '.name" value="' + esc(m.name) + '"><input class="inp" inputmode="numeric" maxlength="6" data-bind="setup.members.' + i + '.pin" value="' + esc(m.pin) + '" aria-label="الرقم السري"><button class="x" data-a="setupDel" data-i="' + i + '" aria-label="شيل">' + IC.x + '</button></div>';
+      return '<div style="display:grid;grid-template-columns:1fr 36px;gap:6px;align-items:center"><input class="inp" placeholder="الاسم" data-bind="setup.members.' + i + '.name" value="' + esc(m.name) + '"><button class="x" data-a="setupDel" data-i="' + i + '" aria-label="شيل">' + IC.x + '</button></div>';
     }).join('') +
     '<button class="btn soft sm" data-a="setupAdd">+ ضيف فرد</button></div>' +
     '<button class="btn full" data-a="setupSave">يلا نبدأ</button></main>';
 }
-function rndPin() { var a = new Uint32Array(1); crypto.getRandomValues(a); return String(1000 + a[0] % 9000); }
-
-/* ---------- الرئيسية: العضو ---------- */
-function heroCard() {
-  var s = App.st.summary;
-  var spentPct = pct(s.spent + s.setAside, s.base);
-  return '<section class="hero"><div class="row"><span style="font-size:14px;opacity:.9">ميزانية ' + monthOnly(App.st.month) + '</span>' +
-    (s.daysLeft ? '<span class="pill w">فاضل ' + s.daysLeft + ' ' + (s.daysLeft > 10 ? 'يوم' : 'أيام') + '</span>' : '') + '</div>' +
-    '<div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:13px;opacity:.9">الباقي في البيت</span><span class="big">' + fmt(s.remaining) + ' <span>ج.م</span></span></div>' +
-    '<div class="bar"><i style="width:' + spentPct + '%"></i></div>' +
-    '<div class="row" style="font-size:13px"><span>اتصرف ' + fmt(s.spent) + (s.setAside ? ' · متحوّش ' + fmt(s.setAside) : '') + '</span><span>من ' + money(s.base) + '</span></div></section>';
-}
-function viewMemberHome() {
-  var st = App.st, my = st.mine.status;
-  var contrib = '';
-  if (my) {
-    var done = my.received >= my.expected && my.expected > 0;
-    var inst = my.installments.filter(function (c) { return c.status !== 'planned'; }).map(function (c) { return fmt(c.amount) + ' يوم ' + dateLabel(c.date); }).join('، ');
-    var plannedTxt = my.installments.filter(function (c) { return c.status === 'planned'; }).map(function (c) { return fmt(c.amount) + ' يوم ' + dateLabel(c.date); }).join('، ');
-    contrib = '<section class="card" style="flex-direction:row;align-items:center"><div class="icon-box' + (done ? '' : ' o') + '">' + (done ? IC.check : IC.wallet) + '</div><div class="grow" style="flex:1;display:flex;flex-direction:column;gap:2px"><span class="sb">مساهمتك الشهر ده</span>' +
-      '<span class="sm muted">دفعت ' + fmt(my.received) + ' من ' + money(my.expected) + (inst ? ' (' + inst + ')' : '') + '</span>' +
-      (plannedTxt ? '<span class="xs muted">جاي: ' + plannedTxt + '</span>' : '') + '</div></section>';
-  }
-  var owed = st.mine.owed > 0.5 ? '<div class="alert bl">' + IC.wallet + '<span style="flex:1" class="sm sb">البيت عليه ليك ' + money(st.mine.owed) + ' من حاجات دفعتها من جيبك</span></div>' : '';
-  var open = st.shopping.open;
-  var shop = open.length ? '<button class="alert" data-a="go" data-v="list">' + IC.list + '<span style="flex:1" class="sm sb">قايمة الشراء: ' + open.slice(0, 4).map(function (x) { return esc(x.name); }).join('، ') + (open.length > 4 ? ' و' + (open.length - 4) + ' كمان' : '') + '</span>' + IC.chev + '</button>' : '';
-  var mine = st.myPurchases.slice(0, 3);
-  var recent = mine.length ? '<section class="card"><h2>آخر حاجات سجلتها</h2><div class="list">' + mine.map(purchaseRow).join('') + '</div></section>' : '';
-  return header('أهلاً يا ' + st.me.name, greet()) + '<main>' + heroCard() + contrib + owed + shop +
-    '<section class="card"><h2>البيت صرف في إيه؟</h2>' + catBars(st.summary.byCategory) + '</section>' + recent + '</main>' +
-    '<div class="bottom"><div class="in"><button class="btn warm" style="flex:1.3" data-a="ranOut">في حاجة خلصت؟</button><button class="btn ghost" style="flex:1" data-a="newPurchase">سجّل مشتريات</button></div></div>' + nav();
-}
+/* ---------- الرئيسية ---------- */
 function purchaseRow(p) {
   var names = p.items.map(function (i) { return i.name + (i.qty !== 1 || (i.unit && i.unit !== 'عدد') ? ' ' + qtyLabel(i.qty, i.unit) : ''); }).join('، ');
   var cat = p.items[0] ? catName(p.items[0].category) : '';
   return '<button class="li" data-a="openPurchase" data-id="' + p.id + '"><div class="grow"><span style="font-size:14px">' + esc(names) + '</span><span class="xs muted">' + esc(cat) + ' · ' + dateLabel(p.date) +
-    (p.paidByName ? ' · من جيب ' + esc(p.paidByName) : '') + (App.st.isAdmin && p.createdByName ? ' · ' + esc(p.createdByName) : '') + '</span></div><span class="sb" style="font-size:14px">' + fmt(p.total) + '</span></button>';
+    (p.paidByName ? ' · من جيب ' + esc(p.paidByName) : '') + '</span></div><span class="sb" style="font-size:14px">' + fmt(p.total) + '</span></button>';
 }
 
-/* ---------- الرئيسية: الأدمن ---------- */
 function monthSelect() {
   var st = App.st;
   return '<select class="inp msel" id="monthSel" data-a-change="pickMonth" aria-label="الشهر">' + st.months.map(function (m) { return '<option value="' + m + '"' + (m === st.month ? ' selected' : '') + '>' + monthName(m) + '</option>'; }).join('') + '</select>';
 }
-function viewAdminHome() {
+function viewHome() {
   var st = App.st, s = st.summary, a = st.admin;
   var tiles = '<section class="tiles"><div class="tile"><span>اتجمع' + (s.carry ? ' + مرحّل' : '') + '</span><b>' + fmt(s.base) + '</b></div><div class="tile"><span>اتصرف</span><b>' + fmt(s.spent) + '</b></div><div class="tile dark"><span>الباقي</span><b>' + fmt(s.remaining) + '</b></div></section>';
-  var cashLine = '<div class="row xs muted" style="flex-wrap:wrap;gap:6px"><span>كاش في الإيد: <b style="color:var(--ink)">' + fmt(a.cashInHand) + '</b></span>' + (a.owedTotal ? '<span>على البيت للأعضاء: <b style="color:var(--ink)">' + fmt(a.owedTotal) + '</b></span>' : '') + (s.carry ? '<span>مرحّل من قبل: <b style="color:var(--ink)">' + fmt(s.carry) + '</b></span>' : '') + (s.setAside ? '<span>اتحوّش: <b style="color:var(--ink)">' + fmt(s.setAside) + '</b></span>' : '') + '</div>';
+  var cashLine = '<div class="row xs muted" style="flex-wrap:wrap;gap:6px"><span>كاش في الإيد: <b style="color:var(--ink)">' + fmt(a.cashInHand) + '</b></span>' + (a.owedTotal ? '<span>على البيت لأفراده: <b style="color:var(--ink)">' + fmt(a.owedTotal) + '</b></span>' : '') + (s.carry ? '<span>مرحّل من قبل: <b style="color:var(--ink)">' + fmt(s.carry) + '</b></span>' : '') + (s.setAside ? '<span>اتحوّش: <b style="color:var(--ink)">' + fmt(s.setAside) + '</b></span>' : '') + '</div>';
   var open = st.shopping.open;
   var shop = open.length ? '<button class="alert" data-a="go" data-v="list">' + IC.warn + '<span style="flex:1" class="sm sb">' + open.length + ' ' + (open.length > 10 ? 'حاجة' : 'حاجات') + ' في القايمة (' + open.slice(0, 3).map(function (x) { return esc(x.name); }).join('، ') + (open.length > 3 ? '...' : '') + ')' + (st.shopping.estTotal ? ' · حوالي ' + fmt(st.shopping.estTotal) + ' ج' : '') + '</span>' + IC.chev + '</button>' : '';
   var mode = st.settings.contribMode === 'equal' ? 'متساوية · ' + fmt(st.settings.defaultShare) + ' للفرد' : 'حسب كل فرد';
@@ -394,8 +321,8 @@ function viewAdminHome() {
   var purch = a.purchases.slice(0, 5);
   var recent = '<section class="card"><div class="row"><h2>آخر المشتريات</h2>' + (a.purchases.length ? '<button class="btn soft sm" data-a="go" data-v="purchases">الكل (' + a.purchases.length + ')</button>' : '') + '</div>' +
     (purch.length ? '<div class="list">' + purch.map(purchaseRow).join('') + '</div>' : '<div class="empty">لسه مفيش مشتريات في ' + monthOnly(st.month) + '</div>') + '</section>';
-  return header('أهلاً يا ' + st.me.name, 'لوحة الأدمن') + '<main><div class="row">' + monthSelect() + (st.month !== st.curMonth ? '<button class="btn soft sm" data-a="pickMonthCur">الشهر الحالي</button>' : '') + '</div>' +
-    tiles + cashLine + shop + fundAlert + contrib + timelineCard() + owed + phase + recent +
+  return header('أهلاً يا ' + st.me.name, greet()) + '<main><div class="row">' + monthSelect() + (st.month !== st.curMonth ? '<button class="btn soft sm" data-a="pickMonthCur">الشهر الحالي</button>' : '') + '</div>' +
+    tiles + cashLine + '<button class="alert g" data-a="reportSheet">' + IC.share + '<span style="flex:1" class="sm sb">شارك تقرير البيت (صورة للواتساب)</span>' + IC.chev + '</button>' + shop + fundAlert + contrib + timelineCard() + owed + phase + recent +
     '<section class="card"><h2>الصرف حسب البند</h2>' + catBars(s.byCategory, true) + '</section></main>' + nav();
 }
 
@@ -458,7 +385,7 @@ function viewAdd() {
   var cart = d.items.length ? '<section class="card" style="gap:2px"><div class="row"><h2>الفاتورة (' + d.items.length + ')</h2><span class="xs muted">الكمية · الوحدة · سعر الوحدة</span></div>' + lines +
     '<button class="btn soft sm" style="margin-top:8px" data-a="addEmptyLine">+ صف جديد</button>' + (d.pasteTotal ? '<div id="pasteCheck" style="margin-top:8px">' + pasteCheckHtml() + '</div>' : '') + '</section>' : '';
   var payOpts = '<div class="seg"><button class="' + (d.paidBy === 'house' ? 'on' : '') + '" data-a="paidBy" data-id="house">من فلوس البيت</button><button class="' + (d.paidBy === st.me.id ? 'on' : '') + '" data-a="paidBy" data-id="' + st.me.id + '">من جيبي</button></div>';
-  if (st.isAdmin && st.members.length > 1) {
+  if (st.members.length > 1) {
     payOpts += '<select class="inp" data-bind="draft.paidBy" data-rerender="1" aria-label="مين دفع"><option value="house"' + (d.paidBy === 'house' ? ' selected' : '') + '>دفع من فلوس البيت</option>' + st.members.map(function (m) { return '<option value="' + m.id + '"' + (d.paidBy === m.id ? ' selected' : '') + '>دفع من جيب ' + esc(m.name) + '</option>'; }).join('') + '</select>';
   }
   return subHeader(d.id ? 'تعديل المشتريات' : 'إضافة مشتريات', App.backView || 'home') + '<main class="nonav" style="padding-bottom:130px">' +
@@ -477,7 +404,7 @@ function viewAdd() {
     '<button class="btn soft full" data-a="addLine">+ ضيفها للفاتورة</button>' +
     '<section class="card"><h2>تفاصيل</h2><div class="grid2" style="gap:10px"><label class="f">التاريخ<input class="inp" type="date" data-bind="draft.date" value="' + esc(d.date) + '"></label><label class="f">المحل (اختياري)<input class="inp" data-bind="draft.store" value="' + esc(d.store) + '" placeholder="مثلاً: كارفور"></label></div>' +
     '<div style="display:flex;flex-direction:column;gap:8px"><span class="sb" style="font-size:14px">دفعت منين؟</span>' + payOpts + '</div>' +
-    (d.paidBy !== 'house' ? '<div class="xs muted">البيت هيبقى عليه المبلغ ده لـ' + esc(memberName(d.paidBy)) + ' لحد ما الأدمن يسدّده.</div>' : '') + '</section>' +
+    (d.paidBy !== 'house' ? '<div class="xs muted">البيت هيبقى عليه المبلغ ده لـ' + esc(memberName(d.paidBy)) + ' لحد ما تسدّده من الرئيسية.</div>' : '') + '</section>' +
     '</main><div class="bottom nonav"><div class="in bar2"><div style="display:flex;flex-direction:column;flex:1"><span class="xs muted">الإجمالي</span><span style="font-size:20px" class="b" id="draftTotal">' + money(draftTotal()) + '</span></div><button class="btn" style="padding:0 32px" data-a="savePurchase">' + (d.id ? 'حفظ' : 'سجّل') + '</button></div></div>';
 }
 var PRESETS = [['عيش', 'food'], ['بيض', 'food'], ['لبن', 'food'], ['زيت', 'food'], ['سكر', 'food'], ['رز', 'food'], ['مكرونة', 'food'], ['شاي', 'food'], ['فراخ', 'food'], ['خضار', 'food'], ['فاكهة', 'food'], ['جبنة', 'food'], ['صابون', 'clean'], ['منظف أطباق', 'clean'], ['مسحوق غسيل', 'clean'], ['مناديل', 'clean'], ['فاتورة كهربا', 'bills'], ['فاتورة غاز', 'bills'], ['فاتورة مية', 'bills']];
@@ -535,11 +462,11 @@ function viewShopping() {
   var st = App.st, sh = st.shopping;
   var sel = App.selShop, selCount = Object.keys(sel).filter(function (k) { return sel[k]; }).length;
   var open = sh.open.map(function (s) {
-    var on = !!sel[s.id], mine = st.isAdmin || s.byId === st.me.id;
+    var on = !!sel[s.id];
     return '<div class="li"><button class="ibtn" style="' + (on ? 'background:var(--pri);color:#fff;border-color:var(--pri)' : '') + '" data-a="selShop" data-id="' + s.id + '" aria-label="اختار ' + esc(s.name) + '" aria-pressed="' + on + '">' + (on ? IC.check : '') + '</button>' +
       '<div class="grow"><span><span class="sb">' + esc(s.name) + '</span> <span class="qty">' + esc(qtyLabel(s.qty, s.unit)) + '</span></span>' +
-      '<span class="xs muted">' + (s.price ? 'حوالي ' + fmt(s.est) + ' ج (' + fmt(s.price) + ' لل' + esc(unitOf(s.unit)) + ')' : 'لسه مالهاش سعر') + ' · ' + esc(s.by) + ' · ' + timeAgo(s.at) + '</span></div>' +
-      (mine ? '<button class="x" data-a="editShop" data-id="' + s.id + '" aria-label="عدّل الكمية">' + IC.edit + '</button><button class="x" data-a="delShop" data-id="' + s.id + '" aria-label="شيل">' + IC.trash + '</button>' : '') + '</div>';
+      '<span class="xs muted">' + (s.price ? 'حوالي ' + fmt(s.est) + ' ج (' + fmt(s.price) + ' لل' + esc(unitOf(s.unit)) + ')' : 'لسه مالهاش سعر') + ' · ' + timeAgo(s.at) + '</span></div>' +
+      '<button class="x" data-a="editShop" data-id="' + s.id + '" aria-label="عدّل الكمية">' + IC.edit + '</button><button class="x" data-a="delShop" data-id="' + s.id + '" aria-label="شيل">' + IC.trash + '</button></div>';
   }).join('');
   var done = sh.done.map(function (s) { return '<div class="li" style="opacity:.6"><div class="grow"><span style="text-decoration:line-through">' + esc(s.name) + ' · ' + esc(qtyLabel(s.qty, s.unit)) + '</span></div><button class="btn soft sm" data-a="undoShop" data-id="' + s.id + '">رجّعها</button></div>'; }).join('');
   var est = sh.open.length && sh.estTotal ? '<div class="row sm"><span class="muted">المتوقع نصرفه</span><span class="b">حوالي ' + money(sh.estTotal || 0) + '</span></div>' +
@@ -547,7 +474,7 @@ function viewShopping() {
   if (sh.noPrice) est += '<span class="xs muted">' + sh.noPrice + (sh.noPrice > 10 ? ' حاجة' : ' حاجات') + ' لسه مالهاش سعر، أول ما تتشرى سعرها هيتحفظ.</span>';
   var due = st.insights && st.insights.dueSoon && st.insights.dueSoon.length ? st.insights.dueSoon.filter(function (nm) { return !sh.open.some(function (o) { return o.name === nm; }); }) : [];
   var dueHtml = due.length ? '<section class="card"><h2>غالباً هيخلصوا قريب</h2><span class="xs muted">محسوبة من مواعيد الشرا اللي فاتت</span><div class="chips">' + due.map(function (nm) { return '<button class="chip sm" data-a="addShopName" data-name="' + esc(nm) + '">+ ' + esc(nm) + '</button>'; }).join('') + '</div></section>' : '';
-  return '<header class="top"><div class="t"><small>بتتحدّث على كل الموبايلات</small><h1>قايمة الشراء</h1></div><div class="hbtns"><button class="ibtn" data-a="go" data-v="settings" aria-label="الإعدادات">' + IC.gear + '</button></div></header><main>' +
+  return '<header class="top"><div class="t"><small>اللي ناقص البيت</small><h1>قايمة الشراء</h1></div><div class="hbtns"><button class="ibtn" data-a="go" data-v="settings" aria-label="الإعدادات">' + IC.gear + '</button></div></header><main>' +
     '<section class="card shopadd"><h2>محتاجين إيه؟</h2><input id="shopInput" class="inp" list="catalogList" placeholder="مثلاً: تفاح، عيش، بيض" enterkeyhint="next" autocomplete="off">' +
     '<datalist id="catalogList">' + mergedCatalog().map(function (q) { return '<option value="' + esc(q.name) + '">'; }).join('') + '</datalist>' +
     '<div class="qrow"><label class="f">الكمية<input id="shopQty" class="inp" type="number" inputmode="decimal" step="any" min="0" value="1"></label><label class="f">الوحدة<select id="shopUnit" class="inp">' + unitOpts('عدد') + '</select></label><button class="btn" data-a="addShop">ضيف</button></div>' +
@@ -557,13 +484,12 @@ function viewShopping() {
     (open ? '<span class="xs muted">علّم على اللي اشتريته، وبعدين دوس "اشتريناهم" تحت عشان الفلوس تتحسب.</span>' : '') + '</section>' +
     dueHtml + (done ? '<section class="card" style="gap:4px"><h2>اشتريناه</h2><div class="list">' + done + '</div></section>' : '') + '</main>' +
     (selCount ? '<div class="bottom"><div class="in"><button class="btn" style="flex:1.6" data-a="buySelected">اشتريناهم، سجّل الفلوس (' + selCount + ')</button>' +
-      (st.isAdmin ? '<button class="btn ghost" style="flex:1" data-a="confirm" data-do="markShopOnly" data-msg="هتتشال من القايمة من غير ما فلوسها تتحسب في الصرف. استخدمها بس لو حد جابها من برا فلوس البيت ومش عايزين نسجّلها.">من غير فلوس</button>' : '') + '</div></div>' : '') + nav();
+      '<button class="btn ghost" style="flex:1" data-a="confirm" data-do="markShopOnly" data-msg="هتتشال من القايمة من غير ما فلوسها تتحسب في الصرف. استخدمها بس لو حد جابها من برا فلوس البيت ومش عايزين نسجّلها.">من غير فلوس</button></div></div>' : '') + nav();
 }
 
 /* ---------- التحليلات ---------- */
 function viewInsights() {
   var st = App.st, I = st.insights;
-  if (!I) return subHeader('التحليلات') + '<main><div class="empty">التحليلات مقفولة</div></main>' + nav();
   var max = Math.max.apply(null, I.monthly.map(function (m) { return Math.max(m.total, m.month === st.curMonth ? I.projected : 0); }).concat([1]));
   var bars = '<div class="bars">' + I.monthly.map(function (m) {
     var cur = m.month === st.curMonth;
@@ -584,8 +510,7 @@ function viewInsights() {
     return '<div style="display:flex;flex-direction:column;gap:6px"><div class="row sm"><span>' + esc(b.name) + '</span><span><b>' + fmt(b.spent) + '</b> <span class="muted xs">/ ' + fmt(b.budget) + '</span></span></div><div class="bar thin' + (b.over ? ' over' : '') + '"><i style="width:' + pct(b.spent, b.budget) + '%"></i></div>' + (b.over ? '<span class="xs" style="color:var(--warm-ink)">بالمعدل ده هيوصل ' + fmt(b.projected) + '</span>' : '') + '</div>';
   }).join('') + '</section>' : '';
   var tips = I.tips.length ? '<section class="card"><h2>ملاحظات</h2>' + I.tips.map(function (t) { return '<div class="sm" style="display:flex;gap:8px"><span style="color:var(--pri)">•</span><span>' + esc(t) + '</span></div>'; }).join('') + '</section>' : '';
-  var lockTxt = st.me.role === 'owner' ? (st.settings.insightsForAdmins ? 'ظاهرة ليك وللأدمنز، الأعضاء مش بيشوفوها' : 'ليك انت بس، محدش تاني بيشوفها') : 'المالك سامحلك تشوفها';
-  return '<header class="top"><div class="t"><h1>التحليلات</h1><small>' + lockTxt + '</small></div><span class="ibtn" role="img" aria-label="خاصة">' + IC.lock + '</span></header><main>' +
+  return '<header class="top"><div class="t"><small>الصرف رايح فين</small><h1>التحليلات</h1></div><div class="hbtns"><button class="ibtn" data-a="go" data-v="settings" aria-label="الإعدادات">' + IC.gear + '</button></div></header><main>' +
     '<section class="card"><div class="row"><h2>الصرف الشهري</h2>' + (I.projected ? '<span class="xs muted">' + monthOnly(st.curMonth) + ' متوقع ' + fmt(I.projected) + '</span>' : '') + '</div>' + bars + '</section>' +
     tips + '<section class="card" style="gap:4px"><h2>بيخلص كل قد إيه؟</h2><span class="xs muted" style="margin-bottom:6px">محسوبة من مواعيد الشرا، مقارنة باللي قبلها</span><div class="list">' + items + '</div></section>' +
     '<section class="card"><h2>محتاج ولا كماليات؟</h2>' + (tot ? split : '<div class="empty">لسه مفيش صرف الشهر ده</div>') + '</section>' + budgets + '</main>' + nav();
@@ -594,7 +519,6 @@ function viewInsights() {
 /* ---------- المراحل والتحويش ---------- */
 function viewPhases() {
   var st = App.st, P = st.admin.plan, cur = P.phase;
-  var canEdit = st.isAdmin;
   var ph = function (num, title, body) {
     var cls = num === cur ? 'on' : (num < cur ? 'done' : '');
     return '<section class="card"><div class="phase ' + cls + '"><span class="n">' + (num < cur ? '✓' : num) + '</span><div style="flex:1;display:flex;flex-direction:column;gap:8px;min-width:0"><div class="row"><h2>' + title + '</h2>' + (num === cur ? '<span class="pill g">دلوقتي</span>' : '') + '</div>' + body + '</div></div></section>';
@@ -608,12 +532,12 @@ function viewPhases() {
   var p2 = '<span class="sm muted">لكل بند سقف في الشهر، محسوب من متوسط صرفكم + 5%.</span>' + cats.map(function (c) {
     var sug = P.suggestedBudgets[c.id] || 0;
     return '<div style="display:grid;grid-template-columns:1fr 100px;gap:8px;align-items:center"><div style="display:flex;flex-direction:column"><span class="sm sb">' + esc(c.name) + '</span><span class="xs muted">متوسط ' + fmt(P.catAvg[c.id] || 0) + (sug ? ' · مقترح ' + fmt(sug) : '') + '</span></div><input class="inp" style="min-height:40px" type="number" inputmode="numeric" id="bud_' + c.id + '" value="' + (c.budget || sug || '') + '" placeholder="0" aria-label="ميزانية ' + esc(c.name) + '"></div>';
-  }).join('') + (canEdit ? '<button class="btn soft sm" data-a="saveBudgets">احفظ الميزانيات</button>' : '');
+  }).join('') + '<button class="btn soft sm" data-a="saveBudgets">احفظ الميزانيات</button>';
   var E = P.emergency;
   var p3 = '<span class="sm muted">' + st.settings.emergencyPct + '% من المساهمات كل شهر في فلوس طوارئ، لحد ما توصل مصروف ' + st.settings.emergencyMonths + ' شهور.</span>' +
     '<div class="row sm"><span>متحوّش <b>' + fmt(E.saved) + '</b></span><span class="muted">الهدف ' + fmt(E.target) + '</span></div><div class="bar thin"><i style="width:' + E.pct + '%"></i></div>' +
     '<div class="xs muted">المقترح كل شهر: ' + money(E.monthly) + (E.thisMonth ? ' · اتحوّش الشهر ده ' + fmt(E.thisMonth) : '') + '</div>' +
-    (canEdit ? '<div class="row" style="justify-content:flex-start;gap:8px"><button class="btn soft sm" data-a="efSave" data-v="' + Math.max(0, E.monthly - E.thisMonth) + '">حوّش ' + fmt(Math.max(0, E.monthly - E.thisMonth) || E.monthly) + '</button>' + (E.fundId ? '<button class="btn ghost sm" data-a="fundTxSheet" data-id="' + E.fundId + '" data-dir="-1">اسحب منها</button>' : '') + '</div>' : '');
+    '<div class="row" style="justify-content:flex-start;gap:8px"><button class="btn soft sm" data-a="efSave" data-v="' + Math.max(0, E.monthly - E.thisMonth) + '">حوّش ' + fmt(Math.max(0, E.monthly - E.thisMonth) || E.monthly) + '</button>' + (E.fundId ? '<button class="btn ghost sm" data-a="fundTxSheet" data-id="' + E.fundId + '" data-dir="-1">اسحب منها</button>' : '') + '</div>';
   var p4 = '<span class="sm muted">بعد ما فلوس الطوارئ تكمل، الفايض كل شهر يتحط في حاجة بتكبر (شهادات بنك، دهب، صناديق). اختاروا اللي مرتاحين ليه وبمخاطرة قليلة.</span>' +
     (P.avgLeftover > 0 ? '<div class="sm">متوسط الفايض في آخر الشهر: <b>' + money(P.avgLeftover) + '</b></div>' : '');
   var funds = P.funds.filter(function (f) { return f.type === 'season'; });
@@ -622,7 +546,7 @@ function viewPhases() {
       '<div class="row sm"><span><b>' + fmt(f.saved) + '</b> من ' + fmt(f.target) + '</span>' + (f.monthly ? '<span class="pill ' + (f.thisMonth >= f.monthly ? 'g' : 'o') + '">' + fmt(f.monthly) + ' كل شهر</span>' : (f.saved >= f.target && f.target ? '<span class="pill g">كملت ✓</span>' : '')) + '</div><div class="bar thin"><i style="width:' + f.pct + '%"></i></div>' +
       '<div class="row" style="justify-content:flex-start;gap:8px"><button class="btn soft sm" data-a="fundTxSheet" data-id="' + f.id + '" data-dir="1" data-amt="' + Math.max(0, f.monthly - f.thisMonth) + '">حوّش</button><button class="btn ghost sm" data-a="fundTxSheet" data-id="' + f.id + '" data-dir="-1">اسحب للبيت</button></div></div>';
   }).join('');
-  var phaseSel = canEdit ? '<div class="seg">' + [1, 2, 3, 4].map(function (k) { return '<button class="' + (k === cur ? 'on' : '') + '" data-a="setPhase" data-v="' + k + '">' + k + '</button>'; }).join('') + '</div>' : '';
+  var phaseSel = '<div class="seg">' + [1, 2, 3, 4].map(function (k) { return '<button class="' + (k === cur ? 'on' : '') + '" data-a="setPhase" data-v="' + k + '">' + k + '</button>'; }).join('') + '</div>';
   return '<header class="top"><div class="t"><small>من الأساسي للاستثمار</small><h1>المراحل والتحويش</h1></div><div class="hbtns"><button class="ibtn" data-a="go" data-v="settings" aria-label="الإعدادات">' + IC.gear + '</button></div></header><main>' +
     '<div style="display:flex;flex-direction:column;gap:6px"><span class="sm muted">انتو في أنهي مرحلة؟</span>' + phaseSel + '</div>' +
     ph(1, 'نعرف أقل احتياج', p1) + ph(2, 'ميزانية لكل بند', p2) + ph(3, 'فلوس الطوارئ', p3) + ph(4, 'نستثمر الفايض', p4) +
@@ -632,39 +556,38 @@ function viewPhases() {
 
 /* ---------- الإعدادات ---------- */
 function viewSettings() {
-  var st = App.st, isO = st.me.role === 'owner', isA = st.isAdmin, a = st.admin;
-  var mine = '<section class="card"><h2>حسابي</h2><div class="row"><span>' + esc(st.me.name) + '</span><span class="pill g">' + ROLE[st.me.role] + '</span></div><div class="grid2"><button class="btn soft sm" data-a="pinSheet">غيّر الرقم السري</button><button class="btn ghost sm" data-a="logout">خروج</button></div></section>';
-  if (!isA) return subHeader('الإعدادات') + '<main>' + mine + '<p class="xs muted" style="text-align:center">' + esc(st.household) + '</p></main>' + nav();
+  var st = App.st, a = st.admin;
   var s = st.settings;
   var house = '<section class="card"><h2>البيت</h2><label class="f">اسم البيت<input id="setHouse" class="inp" value="' + esc(st.household) + '"></label>' +
     '<div style="display:flex;flex-direction:column;gap:8px"><span class="sb" style="font-size:14px">المساهمات</span><div class="seg"><button class="' + (s.contribMode === 'equal' ? 'on' : '') + '" data-a="setMode" data-v="equal">متساوية</button><button class="' + (s.contribMode === 'custom' ? 'on' : '') + '" data-a="setMode" data-v="custom">مختلفة لكل فرد</button></div></div>' +
     (s.contribMode === 'equal' ? '<label class="f">مساهمة الفرد في الشهر<input id="setShare" class="inp" type="number" inputmode="numeric" value="' + esc(s.defaultShare) + '"></label>' : '') +
     '<button class="btn soft sm" data-a="saveHouse">احفظ</button></section>';
-  var members = '<section class="card" style="gap:4px"><div class="row"><h2>أفراد البيت</h2>' + (isO ? '<button class="btn soft sm" data-a="memberSheet">+ فرد</button>' : '') + '</div>' + st.members.map(function (m) {
-    return '<button class="li" data-a="memberSheet" data-id="' + m.id + '"' + (isO || s.contribMode === 'custom' ? '' : ' disabled') + '><span class="av" style="padding:0"><span class="c" style="width:36px;height:36px">' + esc(m.name.charAt(0)) + '</span></span><div class="grow"><span class="sb">' + esc(m.name) + '</span><span class="xs muted">' + ROLE[m.role] + (s.contribMode === 'custom' ? ' · ' + fmt(m.share) + ' في الشهر' : '') + '</span></div>' + (isO || s.contribMode === 'custom' ? IC.chev : '') + '</button>';
-  }).join('') + (isO ? '<span class="xs muted" style="padding-top:6px">انت المالك: تقدر تضيف وتشيل أفراد، وتغيّر مين أدمن.</span>' : '') + '</section>';
-  var privacy = isO ? '<section class="card"><div class="row"><div style="display:flex;flex-direction:column;flex:1"><span class="sb">الأدمنز يشوفوا التحليلات</span><span class="xs muted">لو مقفولة، التحليلات الشهرية ليك انت بس</span></div><button class="toggle' + (s.insightsForAdmins ? ' on' : '') + '" data-a="toggleInsights" role="switch" aria-checked="' + !!s.insightsForAdmins + '" aria-label="الأدمنز يشوفوا التحليلات"></button></div></section>' : '';
+  var custom = s.contribMode === 'custom';
+  var members = '<section class="card" style="gap:4px"><div class="row"><h2>أفراد البيت (' + st.members.length + ')</h2><button class="btn soft sm" data-a="memberSheet">+ ضيف فرد</button></div>' + st.members.map(function (m) {
+    var me = m.id === st.me.id;
+    return '<button class="li" data-a="memberSheet" data-id="' + m.id + '"><span class="av" style="padding:0"><span class="c" style="width:36px;height:36px">' + esc(m.name.charAt(0)) + '</span></span><div class="grow"><span class="sb">' + esc(m.name) + (me ? ' <span class="pill g">انت</span>' : '') + '</span>' + (custom ? '<span class="xs muted">' + fmt(m.share) + ' في الشهر</span>' : '') + '</div>' + IC.chev + '</button>';
+  }).join('') + '<span class="xs muted" style="padding-top:6px">أسامي بس، عشان المساهمات والتقرير. انت بس اللي بتستخدم البرنامج.</span></section>';
   var cats = '<section class="card" style="gap:4px"><div class="row"><h2>التصنيفات</h2><button class="btn soft sm" data-a="catSheet">+ تصنيف</button></div>' + st.categories.map(function (c) {
     return '<button class="li" data-a="catSheet" data-id="' + c.id + '"><i class="sw" style="background:' + esc(c.color) + '"></i><div class="grow"><span>' + esc(c.name) + '</span><span class="xs muted">' + (c.kind === 'flex' ? 'كماليات' : 'أساسي') + (c.budget ? ' · ميزانية ' + fmt(c.budget) : '') + '</span></div>' + IC.chev + '</button>';
   }).join('') + '</section>';
-  var backup = '<section class="card"><h2>نسخة احتياطية</h2><span class="xs muted">نزّل ملف وابعته لنفسك على واتساب أو خزّنه على هارد البيت. ودوس "احفظ نسخة جوه الشيت" كل فترة (بيحتفظ بآخر 4 نسخ).</span>' +
+  var backup = '<section class="card"><h2>الداتا والنسخ الاحتياطية</h2><span class="sm">كل حاجة بتتسجل في Google Sheet على حساب البيت أول ما تدوس سجّل، مش على الموبايل. لو مسحت البرنامج أو غيّرت الموبايل، كل الشهور هتفضل موجودة.</span>' +
+    (a.sheetUrl ? '<a class="sm" href="' + esc(a.sheetUrl) + '" target="_blank" rel="noopener">افتح شيت البيانات (على إيميل البيت)</a>' : '') +
+    '<div class="row sm"><span>آخر نسخة احتياطية</span><span class="sb">' + (a.lastBackup ? dateLabel(a.lastBackup) : 'لسه') + '</span></div><span class="xs muted">بتتعمل لوحدها مرة كل أسبوع لما تفتح البرنامج، جوه نفس الشيت، وبيفضل آخر 4 نسخ.</span>' +
+    '<span class="xs muted">وللأمان الزيادة، نزّل ملف مرة كل شهر وخزّنه برا حساب جوجل (هارد البيت مثلاً). الملف فيه كل مصاريف البيت، فماتبعتوش لحد.</span>' +
     '<div class="grid2"><button class="btn soft sm" data-a="exportXlsx">ملف Excel</button><button class="btn soft sm" data-a="exportJson">ملف استرجاع (JSON)</button></div><button class="btn ghost sm" data-a="backupNow">احفظ نسخة جوه الشيت دلوقتي</button>' +
-    (isO ? '<button class="btn danger sm" data-a="restorePick">استرجاع من ملف</button>' : '') + (a.sheetUrl ? '<a class="sm" href="' + esc(a.sheetUrl) + '" target="_blank" rel="noopener">افتح شيت البيانات (على إيميل البيت)</a>' : '') + '</section>';
+    '<button class="btn danger sm" data-a="restorePick">استرجاع من ملف</button></section>';
   var devs = App.devs;
-  var devices = '<section class="card" style="gap:4px"><div class="row"><h2>الموبايلات المسموح لها</h2><button class="btn soft sm" data-a="inviteSheet">+ دعوة</button></div>' +
-    (!devs ? '<button class="btn ghost sm" data-a="loadDevices">اعرض الموبايلات</button>' :
+  var security = '<section class="card" style="gap:8px"><h2>الأمان</h2><span class="xs muted">البرنامج مابيفتحش غير من جهاز انت مسجّله، وبالرقم السري بتاعك.</span>' +
+    '<div class="grid2"><button class="btn soft sm" data-a="pinSheet">غيّر الرقم السري</button><button class="btn ghost sm" data-a="logout">خروج</button></div>' +
+    (!devs ? '<button class="btn ghost sm" data-a="loadDevices">موبايلك ضاع أو غيّرته؟</button>' :
       devs.devices.map(function (x) {
-        return '<div class="li"><div class="grow"><span class="sb">' + esc(x.label) + (x.current ? ' <span class="pill g">ده</span>' : '') + '</span><span class="xs muted">' + (x.member ? esc(x.member) + ' · ' : '') + 'اتسجل ' + esc(dateLabel(String(x.createdAt).slice(0, 10))) + (x.lastSeen ? ' · آخر مرة ' + timeAgo(x.lastSeen) : '') + '</span></div>' +
-          '<button class="btn danger sm" data-a="confirm" data-msg="' + esc('تلغي ' + x.label + '؟ مش هيقدر يفتح البرنامج تاني غير بدعوة جديدة.' + (x.current ? ' (ده الموبايل اللي في إيدك)' : '')) + '" data-do="revokeDevice" data-id="' + x.id + '">إلغاء</button></div>';
-      }).join('') +
-      devs.invites.map(function (i) {
-        return '<div class="li"><div class="grow"><span>' + esc(i.label) + ' <span class="pill o">دعوة لسه ما اتستخدمتش</span></span><span class="xs muted">بتنتهي بعد ' + Math.max(1, Math.round((new Date(i.expiresAt).getTime() - Date.now()) / 3600e3)) + ' ساعة' + '</span></div><button class="btn ghost sm" data-a="cancelInvite" data-id="' + i.id + '">الغيها</button></div>';
-      }).join('')) +
-    '<span class="xs muted" style="padding-top:6px">أي موبايل مش في القايمة دي مش هيقدر يفتح البرنامج خالص، حتى لو معاه اللينك.</span></section>';
-  var log = '<details class="card"><summary>آخر التعديلات</summary><div class="list">' + a.log.slice(0, 25).map(function (l) { return '<div class="li"><div class="grow"><span class="sm">' + esc(l.who) + ' · ' + esc(ACTION_NAMES[l.action] || l.action) + '</span><span class="xs muted" style="white-space:normal">' + esc(l.detail) + ' · ' + timeAgo(l.at) + '</span></div></div>'; }).join('') + '</div></details>';
-  return subHeader('الإعدادات') + '<main>' + mine + house + members + devices + privacy + cats + backup + log + '<p class="xs muted" style="text-align:center">ميزانية البيت · نسخة 1.5</p></main>' + nav();
+        return '<div class="li"><div class="grow"><span class="sb">' + esc(x.label) + (x.current ? ' <span class="pill g">ده</span>' : '') + '</span><span class="xs muted">اتسجل ' + esc(dateLabel(String(x.createdAt).slice(0, 10))) + (x.lastSeen ? ' · آخر مرة ' + timeAgo(x.lastSeen) : '') + '</span></div>' +
+          '<button class="btn danger sm" data-a="confirm" data-msg="' + esc('تلغي ' + x.label + '؟ مش هيقدر يفتح البرنامج تاني غير بكود جديد من المحرر.' + (x.current ? ' (ده الجهاز اللي في إيدك)' : '')) + '" data-do="revokeDevice" data-id="' + x.id + '">إلغاء</button></div>';
+      }).join('') + '<span class="xs muted">الغي الجهاز القديم من هنا. ولتسجيل جهاز جديد: شغّل newOwnerDeviceCode من محرر Apps Script.</span>') + '</section>';
+  var log = '<details class="card"><summary>آخر التعديلات</summary><div class="list">' + a.log.slice(0, 25).map(function (l) { return '<div class="li"><div class="grow"><span class="sm">' + esc(ACTION_NAMES[l.action] || l.action) + '</span><span class="xs muted" style="white-space:normal">' + esc(l.detail) + ' · ' + timeAgo(l.at) + '</span></div></div>'; }).join('') + '</div></details>';
+  return subHeader('الإعدادات') + '<main>' + members + house + cats + backup + security + log + '<p class="xs muted" style="text-align:center">ميزانية البيت · نسخة 1.8</p></main>' + nav();
 }
-var ACTION_NAMES = { addPurchase: 'سجّل مشتريات', updatePurchase: 'عدّل مشتريات', deletePurchase: 'مسح مشتريات', addContribution: 'سجّل مساهمة', updateContribution: 'عدّل مساهمة', deleteContribution: 'مسح مساهمة', settle: 'سدّد فلوس', addShopping: 'ضاف لقايمة الشراء', updateShopping: 'عدّل كمية في القايمة', toggleShopping: 'علّم في القايمة', deleteShopping: 'شال من القايمة', saveCategory: 'عدّل تصنيف', deleteCategory: 'مسح تصنيف', applyBudgets: 'حدّث الميزانيات', saveFund: 'عدّل تحويشة', deleteFund: 'مسح تحويشة', fundTx: 'حركة تحويش', saveSettings: 'غيّر الإعدادات', saveMember: 'عدّل فرد', changePin: 'غيّر رقمه السري', backupNow: 'نسخة احتياطية', backupToDrive: 'نسخة احتياطية', restore: 'استرجاع نسخة', createInvite: 'عمل دعوة موبايل', cancelInvite: 'لغى دعوة', revokeDevice: 'لغى موبايل', redeemInvite: 'موبايل جديد اتسجل', pinFail: 'رقم سري غلط' };
+var ACTION_NAMES = { addPurchase: 'سجّل مشتريات', updatePurchase: 'عدّل مشتريات', deletePurchase: 'مسح مشتريات', addContribution: 'سجّل مساهمة', updateContribution: 'عدّل مساهمة', deleteContribution: 'مسح مساهمة', settle: 'سدّد فلوس', addShopping: 'ضاف لقايمة الشراء', updateShopping: 'عدّل كمية في القايمة', toggleShopping: 'علّم في القايمة', deleteShopping: 'شال من القايمة', saveCategory: 'عدّل تصنيف', deleteCategory: 'مسح تصنيف', applyBudgets: 'حدّث الميزانيات', saveFund: 'عدّل تحويشة', deleteFund: 'مسح تحويشة', fundTx: 'حركة تحويش', saveSettings: 'غيّر الإعدادات', saveMember: 'عدّل فرد', changePin: 'غيّر الرقم السري', backupNow: 'نسخة احتياطية', autoBackup: 'نسخة احتياطية أسبوعية', backupToDrive: 'نسخة احتياطية', restore: 'استرجاع نسخة', createInvite: 'كود موبايل جديد', newDeviceCode: 'كود موبايل جديد', cancelInvite: 'لغى كود', revokeDevice: 'لغى موبايل', redeemInvite: 'موبايل جديد اتسجل', pinFail: 'رقم سري غلط' };
 
 /* ============ النوافذ اللي بتطلع من تحت ============ */
 function renderSheet() {
@@ -678,6 +601,22 @@ function openSheet(s) { App.sheet = s; renderSheet(); }
 function closeSheet() { App.sheet = null; renderSheet(); if (App.pendingRender) render(); }
 
 var SHEETS = {
+  report: function (s) {
+    var t = todayStr();
+    var chip = function (d, l) { return '<button class="chip sm' + (s.days === d ? ' on' : '') + '" data-a="reportDays" data-d="' + d + '">' + l + '</button>'; };
+    var h = sheetHead('تقرير البيت') +
+      '<span class="sm muted">صورة واحدة للبيت كله: اتصرف كام وفي إيه، الباقي، اللي اتصرف زيادة، كل فرد دفع كام، ومين ليه فلوس.</span>' +
+      '<div class="chips">' + chip(7, 'آخر أسبوع') + chip(14, 'آخر أسبوعين') + chip(0, 'أختار التاريخ') + '</div>';
+    if (s.days === 0) h += '<div class="grid2" style="gap:12px"><label class="f">من<input type="date" id="rFrom" class="inp" max="' + t + '" value="' + esc(s.from || rptShift(t, -6)) + '"></label>' +
+      '<label class="f">لحد<input type="date" id="rTo" class="inp" max="' + t + '" value="' + esc(s.to || t) + '"></label></div>';
+    if (s.url) {
+      h += '<img src="' + s.url + '" alt="معاينة التقرير" style="width:100%;border-radius:14px;border:1px solid var(--line);display:block">' +
+        '<div style="display:flex;gap:8px"><button class="btn" style="flex:1.4" data-a="reportShare">' + IC.share + ' شارك (واتساب)</button><button class="btn ghost" style="flex:1" data-a="reportSave">نزّل الصورة</button></div>' +
+        '<button class="btn soft full" data-a="reportMake">اعمله تاني</button>' +
+        '<div class="alert">' + IC.lock + '<span style="flex:1" class="xs">الصورة دي نسخة بتتحفظ في شات الواتساب وعند كل اللي يستلمها. فيها أسامي ومبالغ بس، مفيهاش أرقام سرية ولا لينك البرنامج. ابعتها لجروب البيت بس.</span></div>';
+    } else h += '<button class="btn full" data-a="reportMake">اعمل التقرير</button>';
+    return h;
+  },
   shopEdit: function (s) {
     var p = lastPrice(s.name, s.unit);
     return sheetHead(s.name) + '<div class="grid2" style="gap:12px"><div style="display:flex;flex-direction:column;gap:6px"><span class="sb" style="font-size:14px">الكمية</span><div class="stepper"><button data-a="shopEditQty" data-d="1" aria-label="زوّد">+</button><input id="seQty" type="number" inputmode="decimal" step="any" value="' + esc(s.qty) + '" aria-label="الكمية"><button data-a="shopEditQty" data-d="-1" aria-label="قلّل">−</button></div></div>' +
@@ -690,10 +629,10 @@ var SHEETS = {
     var opts = mergedCatalog().filter(function (c) { return !open[c.name]; }).slice(0, 18);
     var picked = s.picked || {};
     var cnt = Object.keys(picked).filter(function (k) { return picked[k]; }).length;
-    return sheetHead('إيه اللي خلص؟') + '<span class="sm muted">اختار حاجة أو أكتر، هتظهر على طول في قايمة الشراء عند الكل.</span>' +
+    return sheetHead('إيه اللي خلص؟') + '<span class="sm muted">اختار حاجة أو أكتر، هتتضاف لقايمة الشراء.</span>' +
       '<div class="chips">' + opts.map(function (c, i) { return '<button class="chip' + (picked[c.name] ? ' on' : '') + '" data-a="pickRan" data-name="' + esc(c.name) + '">' + esc(c.name) + '</button>'; }).join('') + '</div>' +
       '<div style="display:flex;gap:8px"><input id="ranOther" class="inp" placeholder="حاجة تانية؟ اكتبها"><button class="btn soft sm" data-a="ranOtherAdd">ضيف</button></div>' +
-      '<button class="btn full" data-a="sendRan">ابعت (' + cnt + ')</button>';
+      '<button class="btn full" data-a="sendRan">ضيفهم (' + cnt + ')</button>';
   },
   contrib: function (s) {
     var m = App.st.admin.membersStatus.filter(function (x) { return x.id === s.id; })[0];
@@ -721,14 +660,13 @@ var SHEETS = {
   },
   purchase: function (s) {
     var st = App.st;
-    var p = (st.admin ? st.admin.purchases : []).concat(st.myPurchases).filter(function (x) { return x.id === s.id; })[0];
+    var p = st.admin.purchases.filter(function (x) { return x.id === s.id; })[0];
     if (!p) return sheetHead('العملية مش موجودة');
-    var can = st.isAdmin || p.createdBy === st.me.id;
     return sheetHead(dateLabel(p.date) + (p.store ? ' · ' + p.store : '')) +
       '<div class="list">' + p.items.map(function (i) { return '<div class="li"><div class="grow"><span>' + esc(i.name) + '</span><span class="xs muted">' + esc(catName(i.category)) + ' · ' + esc(qtyLabel(i.qty, i.unit)) + ' × ' + fmt(i.price) + '</span></div><span class="sb">' + fmt(i.cost) + '</span></div>'; }).join('') + '</div>' +
       '<div class="row"><span class="b">الإجمالي</span><span class="b">' + money(p.total) + '</span></div>' +
-      '<div class="xs muted">سجّلها ' + esc(p.createdByName || '') + (p.paidByName ? ' · دفعها من جيبه ' + esc(p.paidByName) : ' · من فلوس البيت') + '</div>' +
-      (can ? '<div class="grid2"><button class="btn soft sm" data-a="editPurchase" data-id="' + p.id + '">تعديل</button><button class="btn danger sm" data-a="confirm" data-msg="تمسح العملية دي؟" data-do="deletePurchase" data-id="' + p.id + '">مسح</button></div>' : '');
+      '<div class="xs muted">' + (p.paidByName ? 'دفعها من جيبه ' + esc(p.paidByName) : 'من فلوس البيت') + '</div>' +
+      '<div class="grid2"><button class="btn soft sm" data-a="editPurchase" data-id="' + p.id + '">تعديل</button><button class="btn danger sm" data-a="confirm" data-msg="تمسح العملية دي؟" data-do="deletePurchase" data-id="' + p.id + '">مسح</button></div>';
   },
   fundTx: function (s) {
     var f = App.st.admin.plan.funds.filter(function (x) { return x.id === s.id; })[0];
@@ -749,18 +687,13 @@ var SHEETS = {
       '<button class="btn full" data-a="fundSave" data-id="' + (f ? f.id : '') + '">احفظ</button>' + (f ? '<button class="btn danger sm" data-a="confirm" data-msg="تمسح التحويشة دي؟" data-do="deleteFund" data-id="' + f.id + '">مسح التحويشة</button>' : '') + '<span class="hide" id="fPresets">' + esc(JSON.stringify(presets)) + '</span>';
   },
   member: function (s) {
-    var st = App.st, isO = st.me.role === 'owner';
+    var st = App.st;
     var m = s.id ? st.members.filter(function (x) { return x.id === s.id; })[0] : null;
     var custom = st.settings.contribMode === 'custom';
-    if (!isO) {
-      return sheetHead(m.name) + '<label class="f">مساهمته في الشهر<input id="mShare" class="inp" type="number" inputmode="numeric" value="' + esc(m.share) + '"></label><button class="btn full" data-a="memberSave" data-id="' + m.id + '">احفظ</button>';
-    }
     var self = m && m.id === st.me.id;
     return sheetHead(m ? m.name : 'فرد جديد') +
       '<label class="f">الاسم<input id="mName" class="inp" value="' + esc(m ? m.name : '') + '"></label>' +
-      (self ? '' : '<label class="f">الدور<select id="mRole" class="inp"><option value="member"' + (m && m.role === 'member' ? ' selected' : '') + '>عضو (شاشة بسيطة)</option><option value="admin"' + (m && m.role === 'admin' ? ' selected' : '') + '>أدمن (تحكم كامل)</option>' + (m ? '<option value="owner">المالك (هتتنقل له الملكية وانت تبقى أدمن)</option>' : '') + '</select></label>') +
       (custom || !m ? '<label class="f">مساهمته في الشهر<input id="mShare" class="inp" type="number" inputmode="numeric" value="' + esc(m ? m.share : st.settings.defaultShare) + '"></label>' : '') +
-      '<label class="f">' + (m ? 'رقم سري جديد (سيبه فاضي لو مش هتغيّره)' : 'الرقم السري') + '<input id="mPin" class="inp" inputmode="numeric" maxlength="6" value="' + (m ? '' : rndPin()) + '"></label>' +
       '<button class="btn full" data-a="memberSave" data-id="' + (m ? m.id : '') + '">احفظ</button>' +
       (m && !self ? '<button class="btn danger sm" data-a="confirm" data-msg="تشيل ' + esc(m.name) + ' من البيت؟ حساباته القديمة هتفضل محفوظة." data-do="removeMember" data-id="' + m.id + '">شيله من البيت</button>' : '');
   },
@@ -786,26 +719,13 @@ var SHEETS = {
       '<label class="f">الصق التكست هنا<textarea id="pasteText" class="inp paste-ta" placeholder="كارفور | 2026-11-20 | 236&#10;لبن جهينة | 2 | لتر | 38 | 76 | أكل وشرب&#10;بيض 30 | 1 | كرتونة | 160 | 160 | أكل وشرب">' + esc(s.text || '') + '</textarea></label>' +
       '<button class="btn full" data-a="pasteParse">تحليل</button>';
   },
-  invite: function (s) {
-    if (s.link) {
-      return sheetHead('دعوة ' + s.label) + '<span class="sm">ابعت اللينك ده للشخص ده بس، ويفتحه من موبايله.</span>' +
-        '<textarea id="invLink" class="inp" rows="4" dir="ltr" readonly style="font-size:12px">' + esc(s.link) + '</textarea>' +
-        '<div class="grid2"><button class="btn soft sm" data-a="inviteCopy">نسخ</button>' + (navigator.share ? '<button class="btn soft sm" data-a="inviteShare">ابعت</button>' : '') + '</div>' +
-        '<div class="alert xs">صالحة ' + esc(s.hours) + ' ساعة ولمرة واحدة بس. لو حد تاني استخدمها الأول، هتلاقيه في قايمة الموبايلات وتقدر تلغيه.</div>';
-    }
-    var ms = App.st.members;
-    return sheetHead('دعوة موبايل جديد') +
-      '<label class="f">اسم الموبايل<input id="invLabel" class="inp" placeholder="مثلاً: موبايل أحمد" maxlength="40"></label>' +
-      '<label class="f">بتاع مين؟<select id="invMember" class="inp"><option value="">مش محدد</option>' + ms.map(function (m) { return '<option value="' + m.id + '">' + esc(m.name) + '</option>'; }).join('') + '</select></label>' +
-      '<button class="btn full" data-a="inviteCreate">اعمل الدعوة</button>';
-  },
   confirm: function (s) {
     return sheetHead('متأكد؟') + '<div>' + esc(s.msg) + '</div><div class="grid2"><button class="btn soft" data-a="closeSheet">لأ</button><button class="btn danger" data-a="confirmYes">أيوه</button></div>';
   },
   restore: function (s) {
     var t = s.backup.tables || {};
     return sheetHead('استرجاع نسخة') + '<div class="sm">النسخة دي من <b>' + esc((s.backup.exportedAt || '').slice(0, 10)) + '</b> فيها ' + (t.Purchases || []).length + ' عملية شرا و' + (t.Members || []).length + ' أفراد.</div>' +
-      '<div class="alert sm">كل البيانات الحالية هتتبدل بالنسخة دي. هنحفظ نسخة من الحالي جوه الشيت الأول للأمان.</div>' +
+      '<div class="alert sm">كل البيانات الحالية هتتبدل بالنسخة دي. هنحفظ نسخة من الحالي جوه الشيت الأول للأمان. الرقم السري بتاعك مش هيتغيّر.</div>' +
       '<div class="grid2"><button class="btn soft" data-a="closeSheet">إلغاء</button><button class="btn danger" data-a="restoreYes">استرجع</button></div>';
   }
 };
@@ -818,46 +738,18 @@ var A = {
   closeSheetBg: function (d, el, e) { if (e.target === el) closeSheet(); },
   logout: function () { logout(); },
 
-  joinGo: function () { var j = App.join && App.join.invite; if (j) redeem(j.url, j.code); },
-  joinPaste: function () {
-    var inv = parseInvite(val('joinText'));
-    if (!inv) return toast('الدعوة دي مش مظبوطة. انسخ اللينك كله زي ما هو', true);
-    redeem(inv.url, inv.code);
-  },
   joinFirst: function () { redeem(val('joinUrl').trim(), val('joinCode').trim().toLowerCase()); },
   loadDevices: function () { call('listDevices', {}, { label: 'لحظة...' }).then(function (r) { App.devs = r; render(true); }).catch(fail); },
-  inviteSheet: function () { openSheet({ type: 'invite' }); },
-  inviteCreate: function () {
-    var label = val('invLabel').trim(), memberId = val('invMember');
-    if (!label) return toast('اكتب اسم للموبايل', true);
-    call('createInvite', { label: label, memberId: memberId }, { label: 'بنعمل الدعوة...' }).then(function (r) {
-      App.sheet = { type: 'invite', label: label, link: inviteLink(r.code), hours: r.hours };
-      renderSheet();
-      return call('listDevices', {}, { silent: true }).then(function (x) { App.devs = x; render(); });
-    }).catch(fail);
-  },
-  inviteCopy: function () {
-    var t = App.sheet && App.sheet.link; if (!t) return;
-    var box = $('invLink');
-    var fb = function () { if (box) { box.focus(); box.select(); } var ok = false; try { ok = document.execCommand('copy'); } catch (e) { } toast(ok ? 'اتنسخ' : 'اضغط مطوّل على اللينك واختار نسخ', !ok); };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function () { toast('اتنسخ'); }, fb); else fb();
-  },
-  inviteShare: function () {
-    var t = App.sheet && App.sheet.link; if (!t || !navigator.share) return;
-    navigator.share({ title: 'ميزانية البيت', text: 'دعوة تسجيل موبايلك في ميزانية البيت (لمرة واحدة):', url: t }).catch(function () { });
-  },
-  cancelInvite: function (d) { call('cancelInvite', { id: d.id }, { label: 'لحظة...' }).then(function () { return call('listDevices', {}, { silent: true }); }).then(function (r) { App.devs = r; render(true); toast('الدعوة اتلغت'); }).catch(fail); },
 
-  pickLogin: function (d) { App.loginId = d.id; render(true); setTimeout(function () { var p = $('pin'); if (p) p.focus(); }, 50); },
   login: function () {
     var pin = val('pin');
     if (!pin) return toast('اكتب الرقم السري', true);
     call('login', { memberId: App.loginId, pin: pin }, { label: 'بندخّلك...' }).then(function (r) {
       App.token = r.token; LS.set('hb_token', r.token); LS.set('hb_last', App.loginId);
       return call('sync', {}, { label: 'بنجيب البيانات...' });
-    }).then(function (r) { App.st = r.state; App.view = 'home'; render(true); startPoll(); }).catch(fail);
+    }).then(function (r) { App.st = r.state; App.view = 'home'; render(true); autoBackup(); }).catch(fail);
   },
-  setupAdd: function () { App.setup.members.push({ name: '', pin: rndPin() }); render(true); },
+  setupAdd: function () { App.setup.members.push({ name: '' }); render(true); },
   setupDel: function (d) { App.setup.members.splice(+d.i, 1); render(true); },
   setupSave: function () {
     var s = App.setup;
@@ -866,7 +758,7 @@ var A = {
     call('setupHousehold', s, { label: 'بنجهّز البيت...' }).then(function (r) {
       App.token = r.token; LS.set('hb_token', r.token);
       return call('sync', {});
-    }).then(function (r) { App.st = r.state; App.setup = null; render(true); startPoll(); toast('البيت جاهز 🎉'); }).catch(fail);
+    }).then(function (r) { App.st = r.state; App.setup = null; render(true); toast('البيت جاهز 🎉'); }).catch(fail);
   },
 
   pickMonthCur: function () { App.month = null; call('sync', { viewMonth: App.st.curMonth }).then(function (r) { App.st = r.state; render(true); }).catch(fail); },
@@ -880,7 +772,7 @@ var A = {
     var names = Object.keys(App.sheet.picked).filter(function (k) { return App.sheet.picked[k]; });
     if (!names.length) return toast('اختار حاجة الأول', true);
     App.sheet = null; renderSheet();
-    act('addShopping', { items: names.map(function (nm) { return { name: nm, unit: defUnit(nm) }; }) }, 'اتضافت لقايمة الشراء، والكل هيشوفها. تقدر تعدّل الكمية من القايمة', 'بنبعت...').catch(function () { });
+    act('addShopping', { items: names.map(function (nm) { return { name: nm, unit: defUnit(nm) }; }) }, 'اتضافت لقايمة الشراء. تقدر تعدّل الكمية من القايمة', 'بنضيف...').catch(function () { });
   },
   addShop: function () {
     var v = val('shopInput').trim(); if (!v) return toast('اكتب اسم الحاجة', true);
@@ -957,7 +849,9 @@ var A = {
     if (!items.length) return toast('ضيف حاجة واحدة على الأقل', true);
     var noPrice = items.filter(function (i) { return !n(i.price); });
     if (noPrice.length) return toast('في حاجات من غير سعر: ' + noPrice.map(function (i) { return i.name; }).join('، '), true);
-    var payload = { id: d.id, date: d.date, store: d.store, paidBy: d.paidBy, shoppingIds: d.shoppingIds, note: d.note,
+    // رقم ثابت للعملية: لو النت قطع ودوست تاني، ما تتسجلش مرتين
+    if (!d.newId) d.newId = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(8)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    var payload = { id: d.id, newId: d.newId, date: d.date, store: d.store, paidBy: d.paidBy, shoppingIds: d.shoppingIds, note: d.note,
       items: items.map(function (i) { return { name: i.name, qty: n(i.qty) || 1, unit: i.unit || '', price: n(i.price), category: i.category }; }) };
     call(d.id ? 'updatePurchase' : 'addPurchase', payload, { label: 'بنسجّل...' }).then(function () {
       App.draft = null; App.view = App.backView && App.backView !== 'add' ? App.backView : 'home'; App.backView = null;
@@ -968,7 +862,7 @@ var A = {
   openPurchase: function (d) { openSheet({ type: 'purchase', id: d.id }); },
   editPurchase: function (d) {
     var st = App.st;
-    var p = (st.admin ? st.admin.purchases : []).concat(st.myPurchases).filter(function (x) { return x.id === d.id; })[0];
+    var p = st.admin.purchases.filter(function (x) { return x.id === d.id; })[0];
     if (!p) return;
     App.sheet = null;
     App.draft = newDraft({ id: p.id, date: p.date, store: p.store, paidBy: p.paidBy, note: p.note,
@@ -1066,18 +960,14 @@ var A = {
     if ($('setShare')) p.defaultShare = n(val('setShare'));
     act('saveSettings', p, 'اتحفظ').catch(function () { });
   },
-  toggleInsights: function () { act('saveSettings', { insightsForAdmins: !App.st.settings.insightsForAdmins }, !App.st.settings.insightsForAdmins ? 'الأدمنز هيشوفوا التحليلات' : 'التحليلات بقت ليك انت بس').catch(function () { }); },
   memberSheet: function (d) { openSheet({ type: 'member', id: d.id || '' }); },
   memberSave: function (d) {
     var p = { id: d.id };
     if ($('mName')) p.name = val('mName').trim();
-    if ($('mRole')) p.role = val('mRole');
     if ($('mShare')) p.share = n(val('mShare'));
-    if ($('mPin') && val('mPin')) p.pin = val('mPin');
     if (!d.id && !p.name) return toast('اكتب الاسم', true);
-    var pin = p.pin;
     App.sheet = null;
-    act('saveMember', p, d.id ? 'اتحفظ' : ('اتضاف. الرقم السري بتاعه: ' + pin)).catch(function () { });
+    act('saveMember', p, d.id ? 'اتحفظ' : 'اتضاف').catch(function () { });
   },
   catSheet: function (d) { openSheet({ type: 'cat', id: d.id || '' }); },
   catKind: function (d) { App.sheet.kind = d.v; keepInputs(['kName', 'kBudget'], renderSheet); },
@@ -1107,7 +997,7 @@ var A = {
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(friendly.length ? friendly : [{}]), 'المشتريات');
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(contrib.length ? contrib : [{}]), 'المساهمات');
       Object.keys(data.tables).forEach(function (t) {
-        var rows = data.tables[t].map(function (r) { var o = {}; for (var k in r) o[k] = r[k]; if (t === 'Members') delete o.pinHash; return o; });
+        var rows = data.tables[t].map(function (r) { var o = {}; for (var k in r) o[k] = r[k]; return o; });
         XLSX.utils.book_append_sheet(wb, rows.length ? XLSX.utils.json_to_sheet(rows) : XLSX.utils.aoa_to_sheet([[]]), t);
       });
       var out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
@@ -1123,6 +1013,42 @@ var A = {
     }).catch(fail);
   },
 
+  reportSheet: function () {
+    var d = +(LS.get('hb_rdays') || 7); if ([0, 7, 14].indexOf(d) < 0) d = 7;
+    openSheet({ type: 'report', days: d });
+  },
+  reportDays: function (d) {
+    var s = App.sheet; if (!s) return;
+    if (s.days === 0 && $('rFrom')) { s.from = val('rFrom'); s.to = val('rTo'); }
+    s.days = +d.d; s.url = null; s.blob = null; LS.set('hb_rdays', String(s.days)); renderSheet();
+  },
+  reportMake: function () {
+    var s = App.sheet; if (!s) return;
+    var t = todayStr(), from, to;
+    if (s.days === 0) { s.from = val('rFrom') || s.from; s.to = val('rTo') || s.to || t; from = s.from || rptShift(t, -6); to = s.to; }
+    else { to = t; from = rptShift(t, -(s.days - 1)); }
+    if (from > to) { var x = from; from = to; to = x; }
+    if (dayNum(to) - dayNum(from) > 61) return toast('أقصى فترة شهرين', true);
+    makeReport(from, to).then(function (o) {
+      if (App.sheet !== s) return;
+      if (s.url) URL.revokeObjectURL(s.url);
+      s.blob = o.blob; s.url = URL.createObjectURL(o.blob); s.name = 'تقرير-البيت-' + o.r.from + '-' + o.r.to + '.png';
+      renderSheet();
+    }).catch(fail);
+  },
+  reportShare: function () {
+    var s = App.sheet; if (!s || !s.blob) return;
+    // المشاركة لازم تحصل من دوسة مباشرة، عشان كده الصورة بتتعمل الأول وبعدين بتدوس "شارك".
+    try {
+      var file = new File([s.blob], s.name, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file] }).then(function () { toast('تمام'); }).catch(function (e) { if (e && e.name !== 'AbortError') download(s.blob, s.name); });
+        return;
+      }
+    } catch (e) { }
+    download(s.blob, s.name);
+  },
+  reportSave: function () { var s = App.sheet; if (s && s.blob) download(s.blob, s.name); },
   confirm: function (d) { openSheet({ type: 'confirm', msg: d.msg, act: d['do'], id: d.id }); },
   confirmYes: function () {
     var s = App.sheet; App.sheet = null;
@@ -1289,7 +1215,7 @@ function matchCat(name, cats, itemName) {
 function parsePasted(text, cats) {
   var out = { store: '', date: '', total: 0, items: [], skipped: 0 };
   var lines = normDigits(text).replace(/\r/g, '').split('\n').map(function (l) { return l.trim(); })
-    .filter(function (l) { return l && !/^[\s|:\-–—=+*`_]+$/.test(l) && !/^```/.test(l); });
+    .filter(function (l) { return l && !/^[\s|:\-–—=+*`_]+$/.test(l) && !/^`{3}/.test(l); });
   var split = function (l) {
     var t = l.replace(/^[-*•·]\s+/, '').replace(/^\d+[.)]\s+/, '');
     var parts = /[|｜¦]/.test(t) ? t.split(/\s*[|｜¦]\s*/) : (/\t/.test(t) ? t.split(/\t/) : t.split(/\s*[;؛]\s*/));
@@ -1363,7 +1289,6 @@ function xlsxToBackup(buf) {
   var t = {};
   names.forEach(function (nm) { if (wb.Sheets[nm]) t[nm] = XLSX.utils.sheet_to_json(wb.Sheets[nm], { defval: '', raw: false }); });
   if (!t.Members) return null;
-  if (t.Members.some(function (m) { return !m.pinHash; })) throw new Error('ملف الـ Excel مفيهوش الأرقام السرية. استخدم ملف الاسترجاع JSON.');
   return { app: 'house-budget', exportedAt: '', tables: t };
 }
 function loadXlsx() {
@@ -1371,6 +1296,8 @@ function loadXlsx() {
   return new Promise(function (res, rej) {
     var s = document.createElement('script');
     s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+    // بصمة الملف: لو أي حد غيّره على الموقع ده، المتصفح بيرفض يشغّله
+    s.integrity = 'sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA=='; s.crossOrigin = 'anonymous';
     s.onload = function () { res(); }; s.onerror = function () { rej(new Error('مش قادر أحمّل أداة الإكسل، جرّب ملف JSON')); };
     document.head.appendChild(s);
   });
@@ -1389,7 +1316,229 @@ function download(blob, name) {
   var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click();
   setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
-  toast('الملف نزل في التنزيلات (Downloads). ابعته لنفسك على واتساب');
+  toast('الملف نزل في التنزيلات (Downloads)');
+}
+
+
+/* ---------- v1.6: تقرير البيت (صورة للواتساب) ----------
+   الصورة بتترسم هنا على الموبايل بالـ canvas، من غير أي مكتبة ولا موقع برا.
+   فيها أسامي ومبالغ بس: مفيش أرقام سرية ولا أجهزة ولا لينكات. */
+var RPT_F = '"IBM Plex Sans Arabic", Tahoma, "Segoe UI", sans-serif';
+function rptDay(d) { var p = String(d).split('-'); return (+p[2]) + ' ' + MONTHS[+p[1] - 1]; }
+function rptShift(d, k) { return new Date((dayNum(d) + k) * 864e5).toISOString().slice(0, 10); }
+function rptRange(r) {
+  var y1 = r.from.slice(0, 4), y2 = r.to.slice(0, 4);
+  return 'من ' + rptDay(r.from) + (y1 !== y2 ? ' ' + y1 : '') + ' لـ ' + rptDay(r.to) + ' ' + y2;
+}
+function rptTitle(days) { return days === 7 ? 'تقرير الأسبوع' : days === 14 ? 'تقرير الأسبوعين' : 'تقرير ' + days + ' يوم'; }
+function rptFonts() {
+  if (!document.fonts || !document.fonts.load) return Promise.resolve();
+  var t = 'ميزانية 123';
+  return Promise.all(['400', '600', '700'].map(function (w) { return document.fonts.load(w + ' 30px "IBM Plex Sans Arabic"', t).catch(function () { }); }))
+    .then(function () { }, function () { });
+}
+function rptLogo() {
+  return new Promise(function (ok) { var im = new Image(); im.onload = function () { ok(im); }; im.onerror = function () { ok(null); }; im.src = 'icon-192.png'; });
+}
+
+function drawReport(r, logo) {
+  var W = 1080, P = 56, R = W - P, CW = W - P * 2;
+  var cv = document.createElement('canvas'); cv.width = W; cv.height = 6000; cv.dir = 'rtl';
+  var c = cv.getContext('2d');
+  try { c.direction = 'rtl'; } catch (e) { }
+  var C = { bg: '#F5F3EE', card: '#FFFFFF', ink: '#1B1F1D', muted: '#5B625E', line: '#E4E0D8', track: '#EFECE6', pri: '#1E5B43', priS: '#E3EEE8', priD: '#143D2D',
+    warm: '#9A4A0B', warmS: '#FBEBDD', danger: '#B42318', dangerS: '#FDECEA', info: '#1D3F63', infoS: '#DDE8F3' };
+  function font(sz, w) { c.font = (w || 400) + ' ' + sz + 'px ' + RPT_F; }
+  function T(s, x, y, sz, w, col, al) { font(sz, w); c.fillStyle = col || C.ink; c.textAlign = al || 'right'; c.textBaseline = 'alphabetic'; c.fillText(String(s), x, y); return c.measureText(String(s)).width; }
+  function M(s, sz, w) { font(sz, w); return c.measureText(String(s)).width; }
+  function rr(x, y, w, h, rad, col) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, rad); else { c.moveTo(x + rad, y); c.arcTo(x + w, y, x + w, y + h, rad); c.arcTo(x + w, y + h, x, y + h, rad); c.arcTo(x, y + h, x, y, rad); c.arcTo(x, y, x + w, y, rad); c.closePath(); } c.fillStyle = col; c.fill(); }
+  function wrap(s, maxW, sz, w) {
+    font(sz, w); var words = String(s).split(' '), lines = [], cur = '';
+    words.forEach(function (wd) { var t = cur ? cur + ' ' + wd : wd; if (c.measureText(t).width > maxW && cur) { lines.push(cur); cur = wd; } else cur = t; });
+    if (cur) lines.push(cur); return lines;
+  }
+  function bar(x, y, w, h, p, col) { rr(x, y, w, h, h / 2, C.track); if (p > 0) { var bw = Math.max(h, w * Math.min(1, p)); rr(x + w - bw, y, bw, h, h / 2, col); } }
+  function pill(s, xr, y, bg, fg) { var sz = 24, pw = M(s, sz, 600) + 32; rr(xr - pw, y - 31, pw, 44, 22, bg); T(s, xr - 16, y, sz, 600, fg); return pw; }
+  function money2(v) { return fmt(v) + ' ج.م'; }
+
+  c.fillStyle = C.bg; c.fillRect(0, 0, W, cv.height);
+
+  // ===== الهيدر =====
+  var hh = 300;
+  c.fillStyle = C.pri; c.fillRect(0, 0, W, hh);
+  if (logo) { c.save(); c.beginPath(); if (c.roundRect) c.roundRect(P, 58, 104, 104, 26); else c.rect(P, 58, 104, 104); c.clip(); c.drawImage(logo, P, 58, 104, 104); c.restore(); }
+  T(rptTitle(r.days), R, 92, 30, 500, 'rgba(255,255,255,.85)');
+  T(r.household || 'بيتنا', R, 160, 58, 700, '#fff');
+  T(rptRange(r), R, 222, 30, 500, 'rgba(255,255,255,.92)');
+  var y = hh - 40;
+
+  // ===== الملخص =====
+  var cardY = y, cardH = 0;
+  var sy = cardY + 64;
+  // نرسم الكارت بعد ما نعرف طوله: نحفظ الأوامر في دالة
+  var summary = function (draw) {
+    var yy = sy;
+    if (draw) T('اتصرف في الفترة دي', R - 40, yy, 28, 500, C.muted);
+    yy += 82;
+    if (draw) { var nw = T(fmt(r.spent), R - 40, yy, 76, 700, C.ink); T('ج.م', R - 40 - nw - 14, yy, 30, 500, C.muted); }
+    if (r.prevSpent > 0 && r.spent > 0) {
+      yy += 52;
+      var diff = Math.round((r.spent - r.prevSpent) / r.prevSpent * 100);
+      var s = diff === 0 ? 'زي الفترة اللي قبلها بالظبط' : (diff > 0 ? 'أكتر' : 'أقل') + ' من الفترة اللي قبلها بـ ' + Math.abs(diff) + '% (كانت ' + fmt(r.prevSpent) + ')';
+      if (draw) pill(s, R - 40, yy, diff > 0 ? C.warmS : C.priS, diff > 0 ? C.warm : C.priD);
+    } else if (r.purchases) { yy += 46; if (draw) T(r.purchases + ' عملية شراء', R - 40, yy, 26, 400, C.muted); }
+    yy += 40;
+    if (draw) { c.fillStyle = C.line; c.fillRect(P + 40, yy, CW - 80, 2); }
+    yy += 62;
+    var half = (CW - 80) / 2;
+    if (draw) {
+      T('الباقي في البيت (' + monthOnly(r.month) + ')', R - 40, yy, 26, 500, C.muted);
+      T('معانا في ' + monthOnly(r.month), R - 40 - half, yy, 26, 500, C.muted);
+      var rw = T(fmt(r.remaining), R - 40, yy + 62, 50, 700, r.remaining < 0 ? C.danger : C.pri); T('ج.م', R - 40 - rw - 10, yy + 62, 24, 500, C.muted);
+      var bw2 = T(fmt(r.monthBase - r.monthSetAside), R - 40 - half, yy + 62, 50, 700, C.ink); T('ج.م', R - 40 - half - bw2 - 10, yy + 62, 24, 500, C.muted);
+    }
+    yy += 100;
+    var base = r.monthBase - r.monthSetAside;
+    if (draw) bar(P + 40, yy, CW - 80, 16, base > 0 ? r.monthSpent / base : 0, r.remaining < 0 ? C.danger : C.pri);
+    yy += 54;
+    var ln = 'اتصرف ' + fmt(r.monthSpent) + ' من ' + fmt(base) + ' في ' + monthOnly(r.month);
+    if (r.daysLeft > 0 && r.remaining > 0) ln += ' · فاضل ' + r.daysLeft + ' ' + (r.daysLeft > 10 ? 'يوم' : 'أيام') + '، يعني حوالي ' + fmt(r.safePerDay) + ' في اليوم';
+    var lns = wrap(ln, CW - 80, 25, 400);
+    lns.forEach(function (l, i) { if (draw) T(l, R - 40, yy + i * 38, 25, 400, C.muted); });
+    yy += (lns.length - 1) * 38;
+    return yy + 44;
+  };
+  var endY = summary(false);
+  cardH = endY - cardY;
+  rr(P, cardY, CW, cardH, 32, C.card);
+  summary(true);
+  y = cardY + cardH + 44;
+
+  function section(title, body) {
+    T(title, R, y + 40, 34, 700, C.ink);
+    y += 70;
+    var top = y, h = body(false);
+    rr(P, top, CW, h, 28, C.card);
+    body(true);
+    y = top + h + 40;
+  }
+
+  // ===== الصرف حسب البند =====
+  var cats = (r.byCategory || []).slice().sort(function (a, b) { return b.amount - a.amount; });
+  var tot = Math.max(1, r.spent);
+  section('اتصرف في إيه؟', function (draw) {
+    var yy = y + 36;
+    if (!cats.length) { if (draw) T('مفيش مشتريات في الفترة دي', R - 40, yy + 40, 28, 400, C.muted); return 110; }
+    cats.forEach(function (k, i) {
+      if (i) { if (draw) { c.fillStyle = C.line; c.fillRect(P + 40, yy, CW - 80, 2); } yy += 30; }
+      yy += 34;
+      if (draw) {
+        c.beginPath(); c.arc(R - 50, yy - 11, 10, 0, Math.PI * 2); c.fillStyle = k.color || C.pri; c.fill();
+        var nmW = T(k.name, R - 74, yy, 30, 600, C.ink);
+        var aw = T(fmt(k.amount), P + 40, yy, 32, 700, k.over === 'budget' ? C.danger : C.ink, 'left');
+        T(Math.round(k.amount / tot * 100) + '%', P + 40 + aw + 18, yy, 24, 500, C.muted, 'left');
+        if (k.over) pill(k.over === 'budget' ? 'فوق الميزانية' : 'أعلى من المعتاد', R - 74 - nmW - 18, yy - 2, k.over === 'budget' ? C.dangerS : C.warmS, k.over === 'budget' ? C.danger : C.warm);
+      }
+      yy += 26;
+      if (draw) bar(P + 40, yy, CW - 80, 12, k.amount / tot, k.over === 'budget' ? C.danger : (k.color || C.pri));
+      yy += 12;
+      var extra = [];
+      if (k.top && k.top.length) extra.push(k.top.map(function (t) { return t.name + ' ' + fmt(t.cost); }).join('، '));
+      if (k.budget > 0) extra.push('ميزانيته للفترة حوالي ' + fmt(k.budget));
+      else if (k.over === 'usual' && k.usual > 0) extra.push('المعتاد حوالي ' + fmt(k.usual));
+      if (extra.length) {
+        var lines = wrap(extra.join(' · '), CW - 80, 24, 400);
+        lines.forEach(function (l) { yy += 40; if (draw) T(l, R - 40, yy, 24, 400, C.muted); });
+      }
+      yy += 26;
+    });
+    return yy - y + 10;
+  });
+
+  // ===== اتصرف زيادة =====
+  var overs = cats.filter(function (k) { return k.over; });
+  T('اتصرف زيادة في', R, y + 40, 34, 700, C.ink); y += 70;
+  (function () {
+    var lines = [];
+    if (!overs.length) lines = [[r.hasUsual || cats.some(function (k) { return k.budget > 0; }) ? 'مفيش بند اتصرف فيه زيادة في الفترة دي' : 'لسه بدري نقارن: محتاجين كام أسبوع تسجيل أو ميزانية لكل بند', 0]];
+    else overs.forEach(function (k) {
+      var ref = k.over === 'budget' ? k.budget : k.usual;
+      var s = k.name + ': ' + fmt(k.amount) + ' ج.م بدل حوالي ' + fmt(ref) + ' (زيادة ' + fmt(k.amount - ref) + ')';
+      wrap(s, CW - 110, 27, 600).forEach(function (l, i) { lines.push([l, i === 0 ? 1 : 2]); });
+    });
+    var h = 44 + lines.length * 46 + 10;
+    var good = !overs.length;
+    rr(P, y, CW, h, 28, good ? C.priS : C.warmS);
+    var yy = y + 30;
+    lines.forEach(function (l) {
+      yy += 46;
+      if (l[1] === 1) { c.beginPath(); c.arc(R - 44, yy - 10, 7, 0, Math.PI * 2); c.fillStyle = C.warm; c.fill(); }
+      T(l[0], good ? R - 36 : R - 66, yy, 27, l[1] ? 600 : 500, good ? C.priD : C.warm);
+    });
+    y += h + 40;
+  })();
+
+  // ===== مساهمة كل فرد =====
+  var mem = r.members || [];
+  section('مين دفع إيه؟', function (draw) {
+    var yy = y + 30;
+    if (!mem.length) { if (draw) T('مفيش أفراد', R - 40, yy + 40, 28, 400, C.muted); return 100; }
+    mem.forEach(function (m, i) {
+      if (i) { if (draw) { c.fillStyle = C.line; c.fillRect(P + 40, yy, CW - 80, 2); } yy += 26; }
+      var ay = yy + 8;
+      var done = m.monthExpected > 0 && m.monthReceived >= m.monthExpected;
+      if (draw) {
+        c.beginPath(); c.arc(R - 72, ay + 32, 32, 0, Math.PI * 2); c.fillStyle = done ? C.priS : C.warmS; c.fill();
+        T(m.name.charAt(0), R - 72, ay + 44, 30, 700, done ? C.pri : C.warm, 'center');
+        T(m.name, R - 124, ay + 26, 30, 700, C.ink);
+        var st = m.extra > 0 ? 'دفع زيادة ' + fmt(m.extra) : done ? 'كمّل مساهمته' : m.monthExpected > 0 ? 'فاضله ' + fmt(m.monthExpected - m.monthReceived) : '';
+        if (st) { var pw = M(st, 24, 600) + 32; pill(st, P + 40 + pw, ay + 24, m.extra > 0 || done ? C.priS : C.warmS, m.extra > 0 || done ? C.priD : C.warm); }
+      }
+      yy = ay + 48;
+      var lines = [];
+      lines.push('دفع في الفترة دي ' + money2(m.paidInPeriod) + (m.monthExpected > 0 ? ' · مساهمة ' + monthOnly(r.month) + ': ' + fmt(m.monthReceived) + ' من ' + fmt(m.monthExpected) : ''));
+      if (m.pocket > 0) lines.push('دفع من جيبه للبيت ' + money2(m.pocket) + (m.pocketItems.length ? ' (' + m.pocketItems.join('، ') + ')' : ''));
+      if (m.settled > 0) lines.push('اترجعله ' + money2(m.settled));
+      lines.forEach(function (s) {
+        wrap(s, CW - 164, 25, 400).forEach(function (l) { yy += 38; if (draw) T(l, R - 124, yy, 25, 400, C.muted); });
+      });
+      if (m.monthExpected > 0) { yy += 22; if (draw) bar(P + 40, yy, CW - 164, 10, m.monthReceived / m.monthExpected, done ? C.pri : '#D9894A'); yy += 10; }
+      yy += 28;
+    });
+    return yy - y + 6;
+  });
+
+  // ===== مين ليه فلوس =====
+  var owed = mem.filter(function (m) { return m.owed > 0.5; });
+  section('مين ليه فلوس عند البيت؟', function (draw) {
+    var yy = y + 30;
+    if (!owed.length) { yy += 46; if (draw) T('مفيش حد ليه فلوس. كله متسدّد', R - 40, yy, 28, 600, C.pri); return yy - y + 36; }
+    owed.forEach(function (m, i) {
+      if (i) { if (draw) { c.fillStyle = C.line; c.fillRect(P + 40, yy + 4, CW - 80, 2); } }
+      yy += 58;
+      if (draw) { T(m.name, R - 40, yy, 30, 600, C.ink); var aw = T(fmt(m.owed), P + 40, yy, 32, 700, C.info, 'left'); T('ج.م', P + 40 + aw + 10, yy, 24, 500, C.muted, 'left'); }
+      yy += 14;
+    });
+    if (owed.length > 1) { yy += 48; if (draw) T('الإجمالي اللي على البيت: ' + money2(r.owedTotal), R - 40, yy, 26, 600, C.info); }
+    return yy - y + 34;
+  });
+
+  // ===== الفوتر =====
+  T('اتعمل يوم ' + rptDay(r.today) + ' ' + r.today.slice(0, 4) + ' · ميزانية البيت', W / 2, y + 20, 22, 400, C.muted, 'center');
+  var H = Math.ceil(y + 60);
+  var out = document.createElement('canvas'); out.width = W; out.height = H;
+  out.getContext('2d').drawImage(cv, 0, 0);
+  return out;
+}
+
+function makeReport(from, to) {
+  var data;
+  return call('report', { from: from, to: to }, { label: 'بنجهّز التقرير...' }).then(function (r) {
+    data = r; return Promise.all([rptFonts(), rptLogo()]);
+  }).then(function (x) {
+    var cv = drawReport(data, x[1]);
+    return new Promise(function (ok, no) { cv.toBlob(function (b) { b ? ok({ blob: b, r: data }) : no(new Error('مش قادر أعمل الصورة')); }, 'image/png'); });
+  });
 }
 
 start();
